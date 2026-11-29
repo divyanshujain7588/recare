@@ -17,3 +17,19 @@ export async function authenticate(email: string, password: string) {
   ]);
   return user;
 }
+
+/**
+ * Google sign-in: Google has verified the email; the person must already be an active staff member.
+ * There is no self sign-up. Returns null when no active account has this email.
+ */
+export async function findStaffForGoogle(email: string) {
+  const user = await db.user.findUnique({ where: { email: email.toLowerCase() } });
+  if (!user || !user.isActive) return null;
+  await db.$transaction([
+    db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }),
+    db.auditLog.create({
+      data: { clinicId: user.clinicId, actorId: user.id, action: "auth.login", entityType: "User", entityId: user.id, metadata: JSON.stringify({ method: "google" }) },
+    }),
+  ]);
+  return user;
+}

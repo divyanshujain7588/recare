@@ -1,147 +1,129 @@
-# ReCare: Clinic Management System
+# ReCare
 
-A clinic management web app for Indian clinics. It covers the full visit journey shared by the **Clinic Panel**
-(Clinic Admin and Receptionist) and the **Doctor Panel**:
+Clinic management with WhatsApp built in, by HouseofTech Innovation.
+ReCare connects the **reception desk**, the **doctors** and the **patients**. Patients never install an app: they book on WhatsApp,
+and after the visit they get a thank-you, their digital prescription and their bill there.
 
-> Register patient → book appointment → check in → doctor calls the patient → consultation → prescription → bill → payment
+- Landing page (live): https://divyanshujain7588.github.io/recare/
+- Product plan: https://divyanshujain7588.github.io/clinic-management-product-plan/
+- 5-minute office demo: [DEMO_GUIDE.md](./DEMO_GUIDE.md) · Status: [PROJECT_STATUS.md](./PROJECT_STATUS.md) · Hosting: [DEPLOYMENT_GCP.md](./DEPLOYMENT_GCP.md)
 
-Product plan: https://divyanshujain7588.github.io/clinic-management-product-plan/
-Status: Phase 1 and Phase 2 complete. See [PROJECT_STATUS.md](./PROJECT_STATUS.md).
-
-## Tech stack
-
-- Next.js 16 (App Router, Turbopack), React 19, TypeScript (strict)
-- Tailwind CSS v4, shadcn/ui (Radix), Lucide icons, Recharts
-- Prisma 6 ORM with SQLite
-- Zod 4 validation (server-side on every mutation)
-- pdf-lib for prescription and invoice PDFs (pure JS, no native build)
-- Custom session auth: scrypt password hashing, random session tokens stored hashed in the DB, `httpOnly` cookie
-- Vitest for unit and integration tests
-
-## Getting started
+## Quick start
 
 Requirements: Node.js 20.9+ and npm.
 
 ```bash
 npm install
 cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
-npm run setup               # applies migrations and seeds demo data
+npm run setup               # migrations + office demo data
 npm run dev                 # http://localhost:3000
 ```
 
-> npm 11 blocks package install scripts unless approved. The approvals for Prisma and esbuild are saved in
-> `package.json` (`allowScripts`). If `npm install` warns about install scripts, run `npm install-scripts ls`.
+Reset the demo data at any time (dates are relative to today):
+
+```bash
+npm run demo:reset
+```
+
+> npm 11 blocks package install scripts unless approved. Approvals for Prisma and esbuild are saved in `package.json` (`allowScripts`).
 
 ### Demo logins
 
-All demo users share the password **`Clinic@123`**. All data is fictional.
+All demo users share the password **`Clinic@123`**. Everything in the demo is fictional.
 
-| Role | Email | What to try |
-|---|---|---|
-| Clinic Admin | `admin@sanjeevani.test` | Clinic revenue, payment reversal, staff and settings |
-| Receptionist | `reception@sanjeevani.test` | Register, book, check in, queue, billing, follow-ups |
-| Doctor | `dr.arjun@sanjeevani.test` | General Physician, Mon–Sat, 10:00–13:00 and 17:00–20:00 (break in between) |
-| Doctor | `dr.kavya@sanjeevani.test` | Pediatrician, Mon–Fri; has a leave day in the coming week |
-| Doctor | `dr.rohan@sanjeevani.test` | Dermatologist, Tue/Thu/Sat/Sun |
-| Clinic Admin, second clinic | `admin@arogya.test` | A separate clinic, used to show data isolation |
+| Role | Email |
+|---|---|
+| Clinic Admin | `admin@sanjeevani.test` |
+| Receptionist | `reception@sanjeevani.test` (second: `reception2@sanjeevani.test`) |
+| Doctor (General Physician) | `dr.arjun@sanjeevani.test` |
+| Doctor (Pediatrician, has a leave day) | `dr.kavya@sanjeevani.test` |
+| Doctor (Dermatologist) | `dr.rohan@sanjeevani.test` |
+| Patient | No login: open **http://localhost:3000/demo/whatsapp** and pick a patient (demo mode only) |
 
-The seed creates dates relative to the day you run it. Run `npm run db:seed` again any time to reset the demo data to "today".
-Each doctor who works today has completed visits, one patient in consultation and a few waiting, so the queue is live at any hour.
+Use separate browser windows (or a private window) for reception, doctor and the patient simulator, since each keeps its own session.
+Google sign-in appears on the login page once `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` are set (see DEPLOYMENT_GCP.md).
 
-### Try the full journey (two browser windows)
+## Features
 
-1. Window A: sign in as **reception**. Patients → *Register patient*, then *Book appointment* (or Queue → *Walk-in check-in*).
-2. Queue → *Check in*. The patient gets a token and status **Waiting**.
-3. Window B (private window): sign in as the **doctor**. The dashboard and Live queue update within 10 seconds.
-   *Call next patient* opens the consultation screen.
-4. Record vitals and diagnosis, add medicines, *Issue prescription*, then *Complete consultation*. Download the prescription PDF.
-5. Window A: Billing → *Ready to bill* → *Bill*. Add line items or a discount, create the invoice, *Record payment* (cash/UPI/card).
-6. Both dashboards show the completed visit and the revenue. If a follow-up date was set, it appears under **Follow-ups** for booking.
+**Every plan (Basic = the MVP)**
+- Patients: register (auto ID), search, edit, WhatsApp consent and STOP status
+- Appointments: list and week calendar, doctor hours / breaks / leave respected, reschedule, cancel, no-show, double-booking blocked
+- Queue: check-in with daily tokens, walk-ins, live sync with the doctor (polling)
+- Doctor: dashboard with own revenue, live queue, consultation workspace (vitals, diagnosis, notes), medical history, availability editor
+- Prescriptions: builder, preview, issue, PDF, version history; issued versions are immutable
+- Billing: invoices with line items and discounts, cash / UPI / card payments, invoice PDF, admin-only payment reversal
+- WhatsApp: menu bot (book, reschedule, cancel, my appointments / bills / prescriptions, talk to clinic), confirmations,
+  appointment and medicine reminders, thank-you, prescription and bill delivery, clinic chat inbox, STOP / START, emergency 112 message
+- Notification engine: provider interface with a mock WhatsApp provider, database queue with dedupe keys, consent checks
+- Settings: clinic profile, staff (with plan doctor limit), roles and permissions, plan
+
+**Pro** adds follow-up management, online consultations (audio / video / chat with meeting links), clinical questions escalated to a doctor,
+reports and analytics, patient feedback. **Pro Max** adds the audit log, notification controls, unlimited doctors and lab tests (coming soon).
+Plans are defined in `src/lib/plans.ts` and enforced on the server; prices are not decided yet.
+
+## Architecture
+
+```
+Browser (Clinic Panel · Doctor Panel · WhatsApp simulator)
+   │  React Server Components + server actions (Next.js 16)
+   ▼
+src/server/actions     auth check → service → revalidate
+src/server/services    business rules, permission + plan checks, clinic scoping, audit log, transactions
+src/server/whatsapp    deterministic bot, simulator (demo mode)
+src/server/notifications  templates · queue + dedupe · provider (Mock / Meta Cloud API stub)
+src/server/pdf         prescription and invoice PDFs (pdf-lib)
+   ▼
+Prisma ORM → SQLite (local / demo) · PostgreSQL on Cloud SQL (production, see DEPLOYMENT_GCP.md)
+```
+
+| Layer | Choice |
+|---|---|
+| Framework | Next.js 16 (App Router, Turbopack), React 19, TypeScript strict |
+| UI | Tailwind CSS v4, shadcn/ui (Radix), Lucide, Recharts |
+| Data | Prisma 6, SQLite locally |
+| Validation | Zod on every mutation |
+| Auth | Email + password (scrypt, DB sessions, httpOnly cookie) and Sign in with Google (OAuth code + PKCE, staff accounts only) |
+| Tests | Vitest (unit + integration on a separate SQLite file), Playwright (end-to-end) |
+
+### Security and privacy
+
+- Permissions (`src/lib/auth/permissions.ts`) and plans (`src/lib/plans.ts`) are checked on the server in pages, actions, route handlers and services.
+- Every query is scoped to the user's clinic.
+- Medical data is doctor-only. Reception and admin never receive diagnosis, notes, prescriptions or medical WhatsApp messages
+  (they see a redacted placeholder). An escalated question is visible only to the doctor it was escalated to.
+- Prescription PDFs: doctors only (403 for staff). Simulator documents open only from the patient's own chat (signed cookie).
+- Issued prescriptions are never edited; corrections are new versions. One invoice per visit; payments cannot exceed the balance.
+- WhatsApp messages go only to opted-in patients. STOP is honoured immediately; START re-subscribes.
+- The bot never gives medical advice. Emergency words return the configured message (must mention 112).
+- Audit log for logins, record changes, sensitive views, PDF downloads, payments, settings and plan changes.
 
 ## Scripts
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Start the dev server |
-| `npm run build` / `npm start` | Production build and server |
-| `npm run lint` | ESLint |
-| `npm run typecheck` | Generate route types and run `tsc --noEmit` |
-| `npm test` | Vitest (uses a separate `prisma/test.db`, never the dev DB) |
-| `npm run db:migrate` | Create/apply a migration in development |
-| `npm run db:deploy` | Apply migrations (CI / production) |
-| `npm run db:seed` | Wipe and re-seed demo data |
-| `npm run db:studio` | Prisma Studio |
+| `npm run dev` / `npm run build` / `npm start` | Develop, build, serve |
+| `npm run lint` · `npm run typecheck` | ESLint · route types + `tsc --noEmit` |
+| `npm test` | Vitest (uses `prisma/test.db`) |
+| `npm run test:e2e` | Playwright against a production build on port 3200 with `prisma/e2e.db` (run `npm run build` first; first time: `npx playwright install chromium`) |
+| `npm run demo:reset` | Apply migrations and reseed the office demo |
+| `npm run notifications:run [-- --days 7]` | Run the reminder check once (what Cloud Scheduler calls in production) |
+| `npm run site:build` · `npm run site:publish` | Regenerate the landing page plans · publish `site/` to GitHub Pages (`gh-pages` branch) |
+| `npm run db:migrate` · `npm run db:studio` | Prisma migrate (dev) · Prisma Studio |
 
-## Visit lifecycle
+## Environment
 
-```
-BOOKED ──check in──▶ CHECKED_IN ─▶ WAITING ──call next / start──▶ IN_CONSULTATION ──complete──▶ COMPLETED
-   │                                   ▲  │ skip                                                    
-   ├──▶ CANCELLED                      └──┘ (back to CHECKED_IN until re-queued)                  
-   └──▶ NO_SHOW (booked time passed, never arrived)
-```
+See `.env.example`. Key settings: `DEMO_MODE` (enables the simulator and demo hints; must be `false` in real deployments),
+`WHATSAPP_PROVIDER=mock`, `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_ALLOWED_DOMAIN`, `APP_URL`, `CRON_SECRET`, `AUTH_SECRET`.
 
-- Check-in issues a daily per-doctor token and puts the patient in the doctor's queue (**WAITING**) in one transaction.
-- Only the doctor completes a consultation. Completion closes the consultation, appointment and queue entry together.
-- Online appointments (audio, video or chat) skip the physical queue: the doctor starts them from the Live queue.
+## Known limitations
 
-## Project structure
-
-```
-prisma/
-  schema.prisma          data model
-  migrations/            SQL migrations (Phase 2 includes data steps for existing rows)
-  seed.ts                fictional demo data
-src/
-  app/                   routes (UI only)
-    login/
-    clinic/              dashboard, patients, appointments, queue, billing, follow-ups, settings
-    doctor/              dashboard, live queue, appointments, consultations/[id], patients, prescriptions, availability
-    api/prescriptions/[id]/pdf, api/invoices/[id]/pdf   PDF downloads (role-checked)
-  components/            ui/ (shadcn), layout/, shared/, and one folder per feature
-  lib/
-    auth/                password hashing, sessions, permission matrix
-    validation/          Zod schemas
-    scheduling.ts        slots, breaks, overlap, queue state machine (pure)
-    billing.ts           invoice arithmetic in paise (pure)
-    time.ts              IST date helpers
-  server/
-    services/            business logic + database access (framework-free, tested)
-    actions/             server actions: auth check -> service -> revalidate
-    pdf/                 PDF layout and documents
-  proxy.ts               redirects signed-out users to /login (optimistic only)
-tests/                   Vitest unit + integration tests
-```
-
-Layering: **UI** calls **server actions**, which authenticate the user and call **services**. Services validate input with Zod,
-re-check permissions, scope every query to the user's clinic, use transactions for related writes, and write audit logs.
-
-## Security and privacy model
-
-- **Authentication:** scrypt (N=2^15) password hashes; 256-bit random session tokens; only the SHA-256 of the token is stored.
-  Cookie is `httpOnly`, `SameSite=Lax`, `Secure` in production, 12-hour expiry (`SESSION_TTL_HOURS`).
-- **Authorization:** one permission matrix (`src/lib/auth/permissions.ts`), checked in every page, server action, route handler
-  and again inside every service. The UI only hides controls.
-- **Clinic isolation:** every query filters by the signed-in user's `clinicId`. Another clinic's records return "not found".
-- **Medical data is doctor-only.** Diagnosis, notes, vitals, medical history and prescriptions are never selected for admin or
-  reception (including the follow-up list and invoices). A doctor can open a patient's record only if that patient has an
-  appointment with them, and can write only to their own consultations. Prescription PDFs return 403 to staff.
-- **Prescriptions are immutable once issued.** Corrections create a new version; the previous one becomes *Superseded*.
-- **Billing:** one invoice per visit (unique constraint), payments cannot exceed the balance, only the Clinic Admin can reverse
-  a payment (kept in history as *Reversed*). Doctors see only their own revenue; the admin sees the whole clinic.
-- **Double booking** is checked in the booking transaction and guaranteed by a unique `slotKey` (doctor + start time).
-  Slots respect working hours, breaks and leave days.
-- **Audit log:** logins, patient changes, bookings, check-ins, queue changes, consultation views and edits, medical-history
-  edits, prescription issue/PDF downloads, invoices, payments and reversals, settings and staff changes.
-- **No automated medical advice:** the app never suggests diagnoses or treatment.
-
-## Notes
-
-- Times are stored in UTC and shown in IST (`Asia/Kolkata`, fixed +05:30). Money is stored in paise (integers).
-- **WhatsApp is not connected.** Confirmations, prescriptions, bills and follow-up messages are written to the `Notification`
-  table (`PENDING` with consent, `SKIPPED` without), with no medical content in the message body, ready for a future sender.
-- **Online consultations** use manually supplied meeting links (any tool). ReCare does not host calls; this is labelled in the UI.
-- **No payment gateway.** Staff record cash, UPI or card payments received at the desk.
-- Panels stay in sync by polling (re-rendering the page every 10–15 seconds while the tab is visible). No WebSockets.
-- Next.js Cache Components is off: every screen is per-user and session-gated, so pages render per request.
-- SQLite suits a single-clinic pilot. For multi-clinic production, switch the Prisma datasource to PostgreSQL.
+- **WhatsApp is simulated.** The mock provider stores messages in the database; nothing reaches real phones. A Meta Cloud API provider
+  needs business verification, approved templates and a webhook (outline in DEPLOYMENT_GCP.md).
+- **Not hosted yet.** Only the landing page is live. The app runs locally; GCP deployment is prepared but needs approval.
+- SQLite is for local demos only; production needs PostgreSQL (one-time migration baseline, see DEPLOYMENT_GCP.md).
+- Online consultations use manually supplied meeting links; ReCare does not host calls.
+- No payment gateway, paywall or GST invoices for the subscription (deliberately out of scope for now). Plans are set by HouseofTech
+  (in demo mode the admin can switch plans to show features).
+- Lab tests are listed for Pro Max but not built yet.
+- Times use a fixed IST offset. Panels sync by polling every 5–15 seconds.
+- In development React logs a harmless hydration warning for the hidden input inside Radix `Switch` / `Checkbox`.
