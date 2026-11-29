@@ -1,0 +1,567 @@
+// Clinic Management System: Phase 1 schema
+// All money values are stored in paise (1 INR = 100 paise) as integers.
+// All DateTime values are stored in UTC. The UI shows them in the clinic timezone (Asia/Kolkata).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ──────────────────────────────────────────────────────────────
+
+enum Role {
+  CLINIC_ADMIN
+  RECEPTIONIST
+  DOCTOR
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum AppointmentType {
+  IN_PERSON
+  ONLINE
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CHECKED_IN
+  IN_CONSULTATION
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum AppointmentSource {
+  CLINIC
+  WHATSAPP
+  WALK_IN
+}
+
+enum QueueStatus {
+  WAITING
+  IN_CONSULTATION
+  COMPLETED
+  SKIPPED
+  CANCELLED
+}
+
+enum ConsultationStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum PrescriptionStatus {
+  DRAFT
+  ISSUED
+  SUPERSEDED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  CARD
+  ONLINE
+}
+
+enum PaymentStatus {
+  SUCCESS
+  REVERSED
+}
+
+enum ConversationStatus {
+  BOT
+  HANDOFF_REQUESTED
+  WITH_STAFF
+  CLOSED
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessageSender {
+  PATIENT
+  BOT
+  STAFF
+  SYSTEM
+}
+
+enum MessageStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  RECEIVED
+}
+
+enum NotificationChannel {
+  WHATSAPP
+  IN_APP
+}
+
+enum NotificationType {
+  APPOINTMENT_CONFIRMATION
+  APPOINTMENT_RESCHEDULED
+  APPOINTMENT_CANCELLED
+  APPOINTMENT_REMINDER
+  QUEUE_UPDATE
+  PRESCRIPTION
+  INVOICE
+  FOLLOW_UP
+  GENERAL
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+// ─── Tenancy and users ──────────────────────────────────────────────────
+
+model Clinic {
+  id          String   @id @default(cuid())
+  name        String
+  code        String   @unique // short prefix used in patient IDs, e.g. "SHC"
+  phone       String
+  email       String?
+  addressLine String?
+  city        String?
+  state       String?
+  pincode     String?
+  gstin       String?
+  timezone    String   @default("Asia/Kolkata")
+  openingTime String   @default("09:00")
+  closingTime String   @default("20:00")
+  patientSeq  Int      @default(0)
+  invoiceSeq  Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users                 User[]
+  doctors               DoctorProfile[]
+  doctorAvailability    DoctorAvailability[]
+  patients              Patient[]
+  appointments          Appointment[]
+  queueEntries          QueueEntry[]
+  consultations         Consultation[]
+  prescriptions         Prescription[]
+  invoices              Invoice[]
+  payments              Payment[]
+  whatsappConversations WhatsAppConversation[]
+  whatsappMessages      WhatsAppMessage[]
+  notifications         Notification[]
+  auditLogs             AuditLog[]
+}
+
+model User {
+  id           String    @id @default(cuid())
+  clinicId     String
+  name         String
+  email        String    @unique
+  phone        String?
+  passwordHash String
+  role         Role
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  clinic                Clinic                 @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  doctorProfile         DoctorProfile?
+  sessions              Session[]
+  patientsCreated       Patient[]              @relation("PatientCreatedBy")
+  appointmentsCreated   Appointment[]          @relation("AppointmentCreatedBy")
+  invoicesCreated       Invoice[]              @relation("InvoiceCreatedBy")
+  paymentsReceived      Payment[]              @relation("PaymentReceivedBy")
+  assignedConversations WhatsAppConversation[] @relation("ConversationAssignee")
+  sentMessages          WhatsAppMessage[]      @relation("MessageSentBy")
+  notifications         Notification[]
+  auditLogs             AuditLog[]
+
+  @@index([clinicId, role])
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique // SHA-256 of the cookie token; the raw token is never stored
+  userId     String
+  expiresAt  DateTime
+  userAgent  String?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ─── Doctors ────────────────────────────────────────────────────────────
+
+model DoctorProfile {
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  clinicId            String
+  specialization      String
+  qualification       String?
+  registrationNumber  String?
+  consultationFee     Int      @default(50000) // paise
+  slotDurationMinutes Int      @default(15)
+  isAvailableOnline   Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clinic        Clinic               @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  availability  DoctorAvailability[]
+  appointments  Appointment[]
+  queueEntries  QueueEntry[]
+  consultations Consultation[]
+  prescriptions Prescription[]
+
+  @@index([clinicId])
+}
+
+model DoctorAvailability {
+  id        String   @id @default(cuid())
+  clinicId  String
+  doctorId  String
+  dayOfWeek Int // 0 = Sunday ... 6 = Saturday
+  startTime String // "HH:mm" in clinic local time
+  endTime   String // "HH:mm" in clinic local time
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  clinic Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  doctor DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@index([doctorId, dayOfWeek])
+  @@index([clinicId])
+}
+
+// ─── Patients ───────────────────────────────────────────────────────────
+
+model Patient {
+  id                String    @id @default(cuid())
+  clinicId          String
+  patientCode       String // e.g. "SHC-00042", unique inside a clinic
+  fullName          String
+  dateOfBirth       DateTime?
+  ageYears          Int? // used when DOB is unknown
+  ageRecordedAt     DateTime?
+  gender            Gender
+  mobile            String // 10-digit Indian mobile number
+  email             String?
+  address           String?
+  whatsappConsent   Boolean   @default(false)
+  whatsappConsentAt DateTime?
+  createdById       String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  clinic                Clinic                 @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  createdBy             User?                  @relation("PatientCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  appointments          Appointment[]
+  queueEntries          QueueEntry[]
+  consultations         Consultation[]
+  prescriptions         Prescription[]
+  invoices              Invoice[]
+  whatsappConversations WhatsAppConversation[]
+  notifications         Notification[]
+
+  @@unique([clinicId, patientCode])
+  @@index([clinicId, mobile])
+  @@index([clinicId, fullName])
+  @@index([clinicId, createdAt])
+}
+
+// ─── Appointments and queue ─────────────────────────────────────────────
+
+model Appointment {
+  id           String            @id @default(cuid())
+  clinicId     String
+  patientId    String
+  doctorId     String
+  startsAt     DateTime
+  endsAt       DateTime
+  type         AppointmentType   @default(IN_PERSON)
+  status       AppointmentStatus @default(SCHEDULED)
+  source       AppointmentSource @default(CLINIC)
+  reason       String?
+  // "<doctorId>|<startsAt ISO>" while the booking is active, NULL once cancelled.
+  // The unique constraint makes double booking of a slot impossible at the database level.
+  slotKey      String?           @unique
+  cancelledAt  DateTime?
+  cancelReason String?
+  createdById  String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  clinic        Clinic         @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient       Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor        DoctorProfile  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  createdBy     User?          @relation("AppointmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  queueEntry    QueueEntry?
+  consultation  Consultation?
+  invoices      Invoice[]
+  notifications Notification[]
+
+  @@index([clinicId, startsAt])
+  @@index([doctorId, startsAt])
+  @@index([patientId, startsAt])
+  @@index([clinicId, status])
+}
+
+model QueueEntry {
+  id            String      @id @default(cuid())
+  clinicId      String
+  doctorId      String
+  patientId     String
+  appointmentId String?     @unique
+  queueDate     String // "YYYY-MM-DD" in clinic local time
+  tokenNumber   Int
+  status        QueueStatus @default(WAITING)
+  checkedInAt   DateTime    @default(now())
+  calledAt      DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  clinic      Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  doctor      DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  patient     Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  appointment Appointment?  @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+
+  @@unique([doctorId, queueDate, tokenNumber])
+  @@index([clinicId, queueDate, status])
+}
+
+// ─── Clinical records (doctor only) ─────────────────────────────────────
+
+model Consultation {
+  id             String             @id @default(cuid())
+  clinicId       String
+  appointmentId  String             @unique
+  doctorId       String
+  patientId      String
+  status         ConsultationStatus @default(IN_PROGRESS)
+  chiefComplaint String?
+  diagnosis      String?
+  clinicalNotes  String?
+  vitals         String? // JSON string: { bp, pulse, tempC, weightKg, spo2 }
+  followUpDate   DateTime?
+  startedAt      DateTime           @default(now())
+  completedAt    DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  clinic        Clinic         @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  appointment   Appointment    @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  doctor        DoctorProfile  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  patient       Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  prescriptions Prescription[]
+
+  @@index([clinicId, patientId])
+  @@index([doctorId, startedAt])
+}
+
+model Prescription {
+  id             String             @id @default(cuid())
+  clinicId       String
+  consultationId String
+  doctorId       String
+  patientId      String
+  version        Int                @default(1)
+  status         PrescriptionStatus @default(DRAFT)
+  advice         String?
+  issuedAt       DateTime?
+  supersedesId   String?            @unique
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  clinic       Clinic             @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  consultation Consultation       @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  doctor       DoctorProfile      @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  patient      Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  supersedes   Prescription?      @relation("PrescriptionVersion", fields: [supersedesId], references: [id], onDelete: SetNull)
+  supersededBy Prescription?      @relation("PrescriptionVersion")
+  items        PrescriptionItem[]
+
+  @@index([clinicId, patientId])
+  @@index([consultationId])
+}
+
+model PrescriptionItem {
+  id             String   @id @default(cuid())
+  prescriptionId String
+  medicineName   String
+  dosage         String // e.g. "500 mg"
+  frequency      String // e.g. "1-0-1"
+  durationDays   Int
+  instructions   String? // e.g. "After food"
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+
+  @@index([prescriptionId])
+}
+
+// ─── Billing ────────────────────────────────────────────────────────────
+
+model Invoice {
+  id            String        @id @default(cuid())
+  clinicId      String
+  invoiceNumber String
+  patientId     String
+  appointmentId String?
+  subtotal      Int // paise
+  discount      Int           @default(0)
+  tax           Int           @default(0)
+  total         Int
+  amountPaid    Int           @default(0)
+  status        InvoiceStatus @default(UNPAID)
+  issuedAt      DateTime      @default(now())
+  dueDate       DateTime?
+  createdById   String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  clinic      Clinic       @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient     Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  createdBy   User?        @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  payments    Payment[]
+
+  @@unique([clinicId, invoiceNumber])
+  @@index([clinicId, status])
+  @@index([patientId])
+}
+
+model Payment {
+  id           String        @id @default(cuid())
+  clinicId     String
+  invoiceId    String
+  amount       Int // paise
+  method       PaymentMethod
+  status       PaymentStatus @default(SUCCESS)
+  reference    String?
+  receivedById String?
+  paidAt       DateTime      @default(now())
+  createdAt    DateTime      @default(now())
+
+  clinic     Clinic  @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  invoice    Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  receivedBy User?   @relation("PaymentReceivedBy", fields: [receivedById], references: [id], onDelete: SetNull)
+
+  @@index([clinicId, paidAt])
+  @@index([invoiceId])
+}
+
+// ─── WhatsApp (data model only in Phase 1, no real API) ─────────────────
+
+model WhatsAppConversation {
+  id            String             @id @default(cuid())
+  clinicId      String
+  patientId     String?
+  waPhone       String // E.164, e.g. "+919812345678"
+  status        ConversationStatus @default(BOT)
+  assignedToId  String?
+  lastMessageAt DateTime           @default(now())
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  clinic     Clinic            @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient    Patient?          @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  assignedTo User?             @relation("ConversationAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  messages   WhatsAppMessage[]
+
+  @@unique([clinicId, waPhone])
+  @@index([clinicId, status, lastMessageAt])
+}
+
+model WhatsAppMessage {
+  id             String           @id @default(cuid())
+  clinicId       String
+  conversationId String
+  direction      MessageDirection
+  sender         MessageSender
+  body           String
+  templateName   String?
+  status         MessageStatus    @default(QUEUED)
+  sentById       String?
+  createdAt      DateTime         @default(now())
+
+  clinic       Clinic               @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  conversation WhatsAppConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sentBy       User?                @relation("MessageSentBy", fields: [sentById], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+}
+
+// ─── Notifications and audit ────────────────────────────────────────────
+
+model Notification {
+  id            String              @id @default(cuid())
+  clinicId      String
+  patientId     String?
+  userId        String?
+  appointmentId String?
+  channel       NotificationChannel
+  type          NotificationType
+  status        NotificationStatus  @default(PENDING)
+  title         String
+  body          String
+  scheduledFor  DateTime?
+  sentAt        DateTime?
+  readAt        DateTime?
+  createdAt     DateTime            @default(now())
+
+  clinic      Clinic       @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient     Patient?     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  user        User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+
+  @@index([clinicId, status])
+  @@index([userId, readAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  clinicId   String
+  actorId    String?
+  action     String // e.g. "patient.create", "appointment.cancel"
+  entityType String
+  entityId   String?
+  metadata   String? // JSON string, never contains medical content
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  actor  User?  @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([clinicId, createdAt])
+  @@index([entityType, entityId])
+}

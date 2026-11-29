@@ -1,0 +1,63 @@
+import type { Role } from "@prisma/client";
+
+/**
+ * Single source of truth for role-based access control.
+ * Checked on the server in every page, server action and service.
+ * The UI uses the same table only to hide controls, never to enforce access.
+ */
+export const PERMISSIONS = {
+  "clinicPanel.access": ["CLINIC_ADMIN", "RECEPTIONIST"],
+  "doctorPanel.access": ["DOCTOR"],
+
+  "patient.view": ["CLINIC_ADMIN", "RECEPTIONIST", "DOCTOR"],
+  "patient.create": ["CLINIC_ADMIN", "RECEPTIONIST"],
+  "patient.update": ["CLINIC_ADMIN", "RECEPTIONIST"],
+  "medical.view": ["DOCTOR"],
+  "medical.write": ["DOCTOR"],
+
+  "appointment.view": ["CLINIC_ADMIN", "RECEPTIONIST", "DOCTOR"],
+  "appointment.manage": ["CLINIC_ADMIN", "RECEPTIONIST"],
+
+  "queue.view": ["CLINIC_ADMIN", "RECEPTIONIST", "DOCTOR"],
+  "queue.manage": ["CLINIC_ADMIN", "RECEPTIONIST"],
+
+  "billing.view": ["CLINIC_ADMIN", "RECEPTIONIST"],
+  "revenue.clinic.view": ["CLINIC_ADMIN"],
+
+  "settings.view": ["CLINIC_ADMIN", "RECEPTIONIST"],
+  "settings.manage": ["CLINIC_ADMIN"],
+  "staff.view": ["CLINIC_ADMIN", "RECEPTIONIST"],
+  "staff.manage": ["CLINIC_ADMIN"],
+  "auditLog.view": ["CLINIC_ADMIN"],
+} as const satisfies Record<string, readonly Role[]>;
+
+export type Permission = keyof typeof PERMISSIONS;
+
+export function can(role: Role, permission: Permission): boolean {
+  return (PERMISSIONS[permission] as readonly Role[]).includes(role);
+}
+
+export const ROLE_LABELS: Record<Role, string> = {
+  CLINIC_ADMIN: "Clinic Admin",
+  RECEPTIONIST: "Receptionist",
+  DOCTOR: "Doctor",
+};
+
+/** Human readable rows for the "Roles and permissions" settings tab. */
+export const PERMISSION_LABELS: { permission: Permission; label: string }[] = [
+  { permission: "patient.create", label: "Register patients" },
+  { permission: "patient.update", label: "Edit patient basic details" },
+  { permission: "medical.view", label: "View diagnosis, notes and prescriptions" },
+  { permission: "appointment.manage", label: "Book, reschedule and cancel appointments" },
+  { permission: "queue.manage", label: "Check in patients and manage the queue" },
+  { permission: "billing.view", label: "View bills and payments" },
+  { permission: "revenue.clinic.view", label: "View whole-clinic revenue" },
+  { permission: "settings.manage", label: "Edit clinic profile" },
+  { permission: "staff.manage", label: "Add or deactivate staff" },
+  { permission: "auditLog.view", label: "View audit log" },
+];
+
+/** Where each role lands after login. */
+export function homePathFor(role: Role): string {
+  return role === "DOCTOR" ? "/doctor/dashboard" : "/clinic/dashboard";
+}
