@@ -3,6 +3,7 @@ import { hashPassword } from "@/lib/auth/password";
 import { conflict, isUniqueViolation, notFound } from "@/lib/errors";
 import { clinicProfileSchema, staffCreateSchema, staffStatusSchema } from "@/lib/validation/schemas";
 import { assertCan, audit, type ActorContext } from "./context";
+import { assertDoctorSlot } from "./plan";
 
 /** Default weekly schedule for a newly added doctor: Mon–Sat, 10:00–13:00 and 17:00–20:00. */
 export const DEFAULT_DOCTOR_WINDOWS = [
@@ -81,6 +82,7 @@ export async function listStaff(actor: ActorContext) {
 export async function createStaff(actor: ActorContext, raw: unknown) {
   assertCan(actor, "staff.manage");
   const input = staffCreateSchema.parse(raw);
+  if (input.role === "DOCTOR") await assertDoctorSlot(actor.clinicId);
   const passwordHash = await hashPassword(input.password);
   try {
     return await db.$transaction(async (tx) => {
@@ -127,9 +129,10 @@ export async function setStaffActive(actor: ActorContext, raw: unknown) {
   if (input.userId === actor.userId) throw conflict("You cannot deactivate your own account.");
   const user = await db.user.findFirst({
     where: { id: input.userId, clinicId: actor.clinicId },
-    select: { id: true, role: true },
+    select: { id: true, role: true, isActive: true },
   });
   if (!user) throw notFound("Staff member");
+  if (input.isActive && !user.isActive && user.role === "DOCTOR") await assertDoctorSlot(actor.clinicId);
   if (!input.isActive && user.role === "CLINIC_ADMIN") {
     const otherAdmins = await db.user.count({
       where: { clinicId: actor.clinicId, role: "CLINIC_ADMIN", isActive: true, id: { not: user.id } },

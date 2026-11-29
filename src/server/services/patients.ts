@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { conflict, notFound } from "@/lib/errors";
 import { patientSchema, type patientFilterSchema } from "@/lib/validation/schemas";
-import { assertCan, audit, type ActorContext } from "./context";
+import { actorUserId, assertCan, audit, type ActorContext } from "./context";
 
 export const PATIENT_PAGE_SIZE = 15;
 
@@ -24,6 +24,7 @@ export const PATIENT_BASIC_SELECT = {
   address: true,
   whatsappConsent: true,
   whatsappConsentAt: true,
+  whatsappOptOutAt: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.PatientSelect;
@@ -157,7 +158,7 @@ export async function createPatient(actor: ActorContext, raw: unknown) {
         address: input.address ?? null,
         whatsappConsent: input.whatsappConsent,
         whatsappConsentAt: input.whatsappConsent ? new Date() : null,
-        createdById: actor.userId,
+        createdById: actorUserId(actor),
         ...ageFields(input),
       },
       select: { id: true, patientCode: true, fullName: true, mobile: true },

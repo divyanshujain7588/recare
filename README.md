@@ -1,4 +1,4 @@
-# ClinicDesk: Clinic Management System
+# ReCare: Clinic Management System
 
 A clinic management web app for Indian clinics. It covers the full visit journey shared by the **Clinic Panel**
 (Clinic Admin and Receptionist) and the **Doctor Panel**:
@@ -140,7 +140,7 @@ re-check permissions, scope every query to the user's clinic, use transactions f
 - Times are stored in UTC and shown in IST (`Asia/Kolkata`, fixed +05:30). Money is stored in paise (integers).
 - **WhatsApp is not connected.** Confirmations, prescriptions, bills and follow-up messages are written to the `Notification`
   table (`PENDING` with consent, `SKIPPED` without), with no medical content in the message body, ready for a future sender.
-- **Online consultations** use manually supplied meeting links (any tool). ClinicDesk does not host calls; this is labelled in the UI.
+- **Online consultations** use manually supplied meeting links (any tool). ReCare does not host calls; this is labelled in the UI.
 - **No payment gateway.** Staff record cash, UPI or card payments received at the desk.
 - Panels stay in sync by polling (re-rendering the page every 10–15 seconds while the tab is visible). No WebSockets.
 - Next.js Cache Components is off: every screen is per-user and session-gated, so pages render per request.

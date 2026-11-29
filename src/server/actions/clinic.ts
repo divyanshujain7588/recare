@@ -1,7 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { AppError } from "@/lib/errors";
 import { requireActor } from "@/lib/auth/session";
+import { audit } from "@/server/services/context";
 import { id } from "@/lib/validation/schemas";
 import * as appointments from "@/server/services/appointments";
 import * as billing from "@/server/services/billing";
@@ -202,4 +206,23 @@ export async function reversePaymentAction(input: unknown) {
     revalidatePath("/doctor", "layout");
     return res;
   }, "Payment reversed");
+}
+
+// ─── Plan (demo mode) ───────────────────────────────────────────────────
+
+/**
+ * Switches the clinic's plan. Demo mode only: in a real deployment the plan is set by HouseofTech
+ * (there is no in-app paywall), so this action refuses outside DEMO_MODE.
+ */
+export async function setPlanAction(plan: unknown) {
+  return toResult(async () => {
+    const actor = await requireActor("settings.manage");
+    if (process.env.DEMO_MODE !== "true") throw new AppError("FORBIDDEN", "Plans are changed by HouseofTech. Contact support@houseoftech.ai.");
+    const id = z.enum(["BASIC", "PRO", "PRO_MAX"]).parse(plan);
+    await db.clinic.update({ where: { id: actor.clinicId }, data: { plan: id } });
+    await audit(db, actor, "plan.change", "Clinic", actor.clinicId, { plan: id });
+    revalidatePath("/clinic", "layout");
+    revalidatePath("/doctor", "layout");
+    return { plan: id };
+  });
 }

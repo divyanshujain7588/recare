@@ -35,8 +35,8 @@ export class PdfBuilder {
     const b = new PdfBuilder(footer);
     b.doc = await PDFDocument.create();
     b.doc.setTitle(title);
-    b.doc.setProducer("ClinicDesk");
-    b.doc.setCreator("ClinicDesk");
+    b.doc.setProducer("ReCare");
+    b.doc.setCreator("ReCare");
     b.regular = await b.doc.embedFont(StandardFonts.Helvetica);
     b.bold = await b.doc.embedFont(StandardFonts.HelveticaBold);
     b.addPage();

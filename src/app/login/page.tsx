@@ -25,11 +25,27 @@ export default async function LoginPage() {
         {process.env.NODE_ENV !== "production" || process.env.SHOW_DEMO_LOGINS === "true" ? (
           <div className="mt-6 rounded-lg border border-dashed bg-card/60 p-4 text-xs text-muted-foreground">
             <p className="mb-2 font-medium text-foreground">Demo accounts (password: Clinic@123)</p>
-            <ul className="space-y-1 font-mono">
-              <li>admin@sanjeevani.test</li>
-              <li>reception@sanjeevani.test</li>
-              <li>dr.arjun@sanjeevani.test</li>
+            <ul className="space-y-1">
+              {[
+                ["Clinic Admin", "admin@sanjeevani.test"],
+                ["Receptionist", "reception@sanjeevani.test"],
+                ["Doctor", "dr.arjun@sanjeevani.test"],
+              ].map(([role, email]) => (
+                <li key={email} className="flex justify-between gap-3">
+                  <span>{role}</span>
+                  <span className="font-mono text-foreground">{email}</span>
+                </li>
+              ))}
             </ul>
+            {process.env.DEMO_MODE === "true" ? (
+              <p className="mt-3 border-t pt-3">
+                Patient side:{" "}
+                <a href="/demo/whatsapp" className="font-medium text-primary hover:underline">
+                  open the WhatsApp simulator
+                </a>{" "}
+                (no login).
+              </p>
+            ) : null}
           </div>
         ) : null}
       </div>

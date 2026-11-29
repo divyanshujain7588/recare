@@ -77,7 +77,8 @@ export function PatientPicker({
           setQ(e.target.value);
           setOpen(true);
         }}
-        onFocus={() => setOpen(true)}
+        // Open on click or typing, not on focus: dialogs auto-focus this field and the list would cover the form.
+        onClick={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") {

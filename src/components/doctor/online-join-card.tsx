@@ -13,7 +13,7 @@ const MODE = {
 } as const;
 
 /**
- * Online consultation MVP: ClinicDesk does not host calls. The doctor joins through a manually supplied link
+ * Online consultation MVP: ReCare does not host calls. The doctor joins through a manually supplied link
  * (Google Meet, Zoom, WhatsApp, etc.), then records and completes the consultation here as usual.
  */
 export function OnlineJoinCard({

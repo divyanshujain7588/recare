@@ -19,6 +19,9 @@ import {
   CalendarCheck2,
   Receipt,
   Stethoscope,
+  MessageSquare,
+  BarChart3,
+  Bell,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -49,6 +52,9 @@ const ICONS = {
   billing: Receipt,
   followups: CalendarCheck2,
   consult: Stethoscope,
+  inbox: MessageSquare,
+  reports: BarChart3,
+  notifications: Bell,
 } satisfies Record<string, LucideIcon>;
 
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; badge?: string };
@@ -60,7 +66,7 @@ type Props = {
   children: React.ReactNode;
 };
 
-const STORAGE_KEY = "clinicdesk.sidebar.collapsed";
+const STORAGE_KEY = "recare.sidebar.collapsed";
 
 function NavLinks({ nav, collapsed, onNavigate }: { nav: NavItem[]; collapsed: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
@@ -84,7 +90,9 @@ function NavLinks({ nav, collapsed, onNavigate }: { nav: NavItem[]; collapsed: b
             <Icon className="size-4 shrink-0" />
             {collapsed ? <span className="sr-only">{item.label}</span> : <span className="flex-1 truncate">{item.label}</span>}
             {!collapsed && item.badge ? (
-              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{item.badge}</span>
+              <span className="min-w-5 rounded-full bg-primary px-1.5 py-0.5 text-center text-[10px] font-semibold text-primary-foreground tabular-nums">
+                {item.badge}
+              </span>
             ) : null}
           </Link>
         );

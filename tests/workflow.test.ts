@@ -131,11 +131,13 @@ describe("end-to-end clinic visit", () => {
     expect(doctorDash.revenue.collectedToday).toBe(70000);
     expect((await getRevenue(c.asDoctor)).collectedMonth).toBe(70000);
 
-    // Patient notifications were queued (WhatsApp not connected yet), with no medical content.
+    // The patient received each event once through the mock WhatsApp provider, with no diagnosis in any message.
     const notes = await db.notification.findMany({ where: { patientId: patient.id }, orderBy: { createdAt: "asc" } });
-    expect(notes.map((n) => n.type)).toEqual(["APPOINTMENT_CONFIRMATION", "PRESCRIPTION", "FOLLOW_UP", "INVOICE"]);
-    expect(notes.every((n) => n.status === "PENDING")).toBe(true);
-    expect(JSON.stringify(notes)).not.toContain("viral");
+    expect(notes.map((n) => n.type)).toEqual(["APPOINTMENT_CONFIRMATION", "PRESCRIPTION", "CONSULTATION_COMPLETED", "INVOICE", "PAYMENT_RECEIVED"]);
+    expect(notes.every((n) => n.status === "SENT")).toBe(true);
+    const chat = await db.whatsAppMessage.findMany({ where: { conversation: { patientId: patient.id } } });
+    expect(chat).toHaveLength(5);
+    expect(JSON.stringify(chat).toLowerCase()).not.toContain("viral");
 
     // Every step was audited.
     const actions = (await db.auditLog.findMany({ where: { clinicId: c.clinic.id }, select: { action: true } })).map((r) => r.action);

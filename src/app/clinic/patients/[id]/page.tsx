@@ -106,6 +106,8 @@ export default async function PatientDetailPage({ params }: PageProps<"/clinic/p
                   <Detail label="WhatsApp">
                     {p.whatsappConsent ? (
                       <Pill tone="green">Opted in{p.whatsappConsentAt ? ` on ${formatDate(p.whatsappConsentAt)}` : ""}</Pill>
+                    ) : p.whatsappOptOutAt ? (
+                      <Pill tone="red">Replied STOP on {formatDate(p.whatsappOptOutAt)}: no messages until START</Pill>
                     ) : (
                       <Pill tone="slate">No consent: messages will not be sent</Pill>
                     )}

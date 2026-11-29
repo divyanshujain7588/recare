@@ -2,11 +2,11 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { assertPaymentFits, BillingError, computeInvoiceTotals, invoiceStatusFor, rupeesToPaise } from "@/lib/billing";
 import { AppError, conflict, forbidden, isUniqueViolation, notFound } from "@/lib/errors";
-import { formatPaise } from "@/lib/format";
 import { addDays, dayRange, toDateKey } from "@/lib/time";
 import { invoiceCreateSchema, invoiceFilterSchema, paymentCreateSchema, paymentReverseSchema } from "@/lib/validation/schemas";
 import type { z } from "zod";
-import { assertCan, audit, type ActorContext } from "./context";
+import { deliverNotifications, queueInvoiceNotice, queuePaymentNotice } from "@/server/notifications/service";
+import { actorUserId, assertCan, audit, type ActorContext } from "./context";
 
 export const INVOICE_PAGE_SIZE = 15;
 
@@ -76,8 +76,9 @@ export async function createInvoice(actor: ActorContext, raw: unknown) {
     billingError(err);
   }
 
+  let notice: string | null = null;
   try {
-    return await db.$transaction(async (tx) => {
+    const created = await db.$transaction(async (tx) => {
       const clinic = await tx.clinic.update({
         where: { id: actor.clinicId },
         data: { invoiceSeq: { increment: 1 } },
@@ -97,7 +98,7 @@ export async function createInvoice(actor: ActorContext, raw: unknown) {
           status: invoiceStatusFor(totals.total, 0),
           issuedAt: new Date(),
           notes: input.notes ?? null,
-          createdById: actor.userId,
+          createdById: actorUserId(actor),
           items: {
             create: input.items.map((it, i) => ({
               clinicId: actor.clinicId,
@@ -112,22 +113,12 @@ export async function createInvoice(actor: ActorContext, raw: unknown) {
         },
         select: { id: true, invoiceNumber: true, total: true },
       });
-      const patient = await tx.patient.findUniqueOrThrow({ where: { id: appt.patientId }, select: { whatsappConsent: true } });
-      await tx.notification.create({
-        data: {
-          clinicId: actor.clinicId,
-          patientId: appt.patientId,
-          appointmentId: appt.id,
-          channel: "WHATSAPP",
-          type: "INVOICE",
-          status: patient.whatsappConsent ? "PENDING" : "SKIPPED",
-          title: "Your bill",
-          body: `Bill ${invoice.invoiceNumber} for ${formatPaise(invoice.total)}.`,
-        },
-      });
+      notice = await queueInvoiceNotice(tx, invoice.id);
       await audit(tx, actor, "invoice.create", "Invoice", invoice.id, { total: invoice.total, appointmentId: appt.id });
       return invoice;
     });
+    await deliverNotifications([notice]);
+    return created;
   } catch (err) {
     // Two desks billing the same visit at once: the unique appointmentId on Invoice rejects the second.
     if (isUniqueViolation(err)) throw conflict("This visit has just been billed by someone else.");
@@ -243,7 +234,8 @@ export async function recordPayment(actor: ActorContext, raw: unknown) {
   const exists = await db.invoice.findFirst({ where: { id: input.invoiceId, clinicId: actor.clinicId }, select: { id: true } });
   if (!exists) throw notFound("Invoice");
 
-  return db.$transaction(async (tx) => {
+  let notice: string | null = null;
+  const result = await db.$transaction(async (tx) => {
     // Re-read inside the transaction so two simultaneous payments cannot overpay.
     const invoice = await tx.invoice.findUniqueOrThrow({
       where: { id: input.invoiceId },
@@ -262,7 +254,7 @@ export async function recordPayment(actor: ActorContext, raw: unknown) {
         amount,
         method: input.method,
         reference: input.reference ?? null,
-        receivedById: actor.userId,
+        receivedById: actorUserId(actor),
         paidAt: new Date(),
       },
       select: { id: true },
@@ -273,9 +265,12 @@ export async function recordPayment(actor: ActorContext, raw: unknown) {
       data: { amountPaid, status: invoiceStatusFor(invoice.total, amountPaid) },
     });
     if (updated.count === 0) throw conflict("The invoice changed while saving. Please try again.");
+    notice = await queuePaymentNotice(tx, payment.id);
     await audit(tx, actor, "payment.record", "Payment", payment.id, { invoiceId: invoice.id, amount, method: input.method });
     return { id: payment.id, status: invoiceStatusFor(invoice.total, amountPaid), balance: invoice.total - amountPaid };
   });
+  await deliverNotifications([notice]);
+  return result;
 }
 
 /** Clinic Admin only. The payment row is kept (status REVERSED) for the audit trail. */

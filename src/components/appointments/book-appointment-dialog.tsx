@@ -27,6 +27,7 @@ export function BookAppointmentDialog({
   initialDoctorId,
   initialDate,
   followUpOf,
+  onlineAllowed = true,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -37,6 +38,8 @@ export function BookAppointmentDialog({
   initialDate?: string;
   /** When booking a follow-up: the completed visit it follows. */
   followUpOf?: { appointmentId: string } | null;
+  /** False on plans without online consultations. */
+  onlineAllowed?: boolean;
 }) {
   const router = useRouter();
   const [patient, setPatient] = useState<PickedPatient | null>(initialPatient ?? null);
@@ -172,7 +175,7 @@ export function BookAppointmentDialog({
                 {(
                   [
                     { v: "IN_PERSON", label: "In-person", icon: Building2, disabled: false },
-                    { v: "ONLINE", label: "Online", icon: Video, disabled: doctor ? !doctor.isAvailableOnline : false },
+                    { v: "ONLINE", label: onlineAllowed ? "Online" : "Online (Pro)", icon: Video, disabled: !onlineAllowed || (doctor ? !doctor.isAvailableOnline : false) },
                   ] as const
                 ).map((o) => (
                   <button

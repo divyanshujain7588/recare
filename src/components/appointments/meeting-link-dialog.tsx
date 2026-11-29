@@ -58,7 +58,7 @@ export function MeetingLinkDialog({
           <DialogTitle>Meeting link</DialogTitle>
           <DialogDescription>
             {target ? `Online consultation with ${target.patientName}. ` : null}
-            Paste a link from any meeting tool. ClinicDesk does not host calls.
+            Paste a link from any meeting tool. ReCare does not host calls.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="space-y-4" noValidate>

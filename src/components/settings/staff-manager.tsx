@@ -163,7 +163,20 @@ function AddStaffDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
   );
 }
 
-export function StaffManager({ staff, canManage, currentUserId }: { staff: Staff[]; canManage: boolean; currentUserId: string }) {
+export function StaffManager({
+  staff,
+  canManage,
+  currentUserId,
+  doctorLimit,
+  planName,
+}: {
+  staff: Staff[];
+  canManage: boolean;
+  currentUserId: string;
+  doctorLimit: number | null;
+  planName: string;
+}) {
+  const activeDoctors = staff.filter((s) => s.role === "DOCTOR" && s.isActive).length;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -186,7 +199,8 @@ export function StaffManager({ staff, canManage, currentUserId }: { staff: Staff
     <div>
       <div className="flex flex-col gap-2 border-b px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
-          {staff.filter((s) => s.isActive).length} active of {staff.length} staff
+          {staff.filter((s) => s.isActive).length} active of {staff.length} staff · doctors {activeDoctors}
+          {doctorLimit != null ? ` of ${doctorLimit} on ${planName}` : ` (${planName}: unlimited)`}
         </p>
         {canManage ? (
           <Button onClick={() => setOpen(true)}>

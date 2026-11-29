@@ -8,11 +8,21 @@ import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Card } from "@/components/ui/card";
 import { FollowUpsTable } from "@/components/followups/follow-ups-table";
+import { LockedFeature } from "@/components/plans/locked-feature";
+import { hasFeature } from "@/lib/plans";
 
 export const metadata: Metadata = { title: "Follow-ups" };
 
 export default async function FollowUpsPage() {
   const actor = await requirePageAccess("followUp.view");
+  if (!hasFeature(actor.clinicPlan, "followUps")) {
+    return (
+      <>
+        <PageHeader title="Follow-ups" description="Follow-up dates set by doctors, ready for reception to book." />
+        <LockedFeature feature="followUps" />
+      </>
+    );
+  }
   const [rows, doctors] = await Promise.all([listFollowUps(actor), listDoctors(actor)]);
   const pending = rows.filter((r) => !r.booked).length;
 

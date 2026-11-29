@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarCheck, CalendarCheck2, CalendarDays, CheckCircle2, Clock, FilePlus2, IndianRupee, ListOrdered, UserPlus, Users, Wallet } from "lucide-react";
 import { AutoRefresh } from "@/components/shared/auto-refresh";
+import { hasFeature } from "@/lib/plans";
 import { requirePageAccess } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { getClinicDashboard } from "@/server/services/dashboard";
@@ -28,7 +29,7 @@ export default async function ClinicDashboardPage() {
     { href: "/clinic/appointments?new=1", label: "Book appointment", icon: CalendarCheck, show: can(actor.role, "appointment.manage") },
     { href: "/clinic/queue", label: "Check in patient", icon: ListOrdered, show: can(actor.role, "queue.manage") },
     { href: "/clinic/billing", label: `Bill visits (${stats.readyToBill})`, icon: FilePlus2, show: can(actor.role, "billing.manage") },
-    { href: "/clinic/follow-ups", label: `Follow-ups due (${stats.followUpsDue})`, icon: CalendarCheck2, show: can(actor.role, "followUp.view") },
+    { href: "/clinic/follow-ups", label: `Follow-ups due (${stats.followUpsDue})`, icon: CalendarCheck2, show: can(actor.role, "followUp.view") && hasFeature(actor.clinicPlan, "followUps") },
   ].filter((a) => a.show);
 
   return (

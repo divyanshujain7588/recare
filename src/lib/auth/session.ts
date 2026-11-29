@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { Role } from "@prisma/client";
 import { db } from "@/lib/db";
 import { can, homePathFor, type Permission } from "@/lib/auth/permissions";
+import type { PlanId } from "@/lib/plans";
 import { AppError } from "@/lib/errors";
 
 export const SESSION_COOKIE = "clinic_session";
@@ -20,6 +21,7 @@ export type Actor = {
   name: string;
   email: string;
   clinicName: string;
+  clinicPlan: PlanId;
   doctorProfileId: string | null;
 };
 
@@ -58,7 +60,7 @@ export const getActor = cache(async (): Promise<Actor | null> => {
   if (!token) return null;
   const session = await db.session.findUnique({
     where: { tokenHash: hashToken(token) },
-    include: { user: { include: { clinic: { select: { name: true } }, doctorProfile: { select: { id: true } } } } },
+    include: { user: { include: { clinic: { select: { name: true, plan: true } }, doctorProfile: { select: { id: true } } } } },
   });
   if (!session || session.expiresAt < new Date() || !session.user.isActive) return null;
   const u = session.user;
@@ -69,6 +71,7 @@ export const getActor = cache(async (): Promise<Actor | null> => {
     name: u.name,
     email: u.email,
     clinicName: u.clinic.name,
+    clinicPlan: u.clinic.plan,
     doctorProfileId: u.doctorProfile?.id ?? null,
   };
 });

@@ -1,8 +1,8 @@
-import type { AppointmentStatus, NotificationType, Prisma } from "@prisma/client";
+import type { AppointmentStatus, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { AppError, conflict, forbidden, isUniqueViolation, notFound } from "@/lib/errors";
 import { ACTIVE_APPOINTMENT_STATUSES, generateSlotTimes, slotKeyFor } from "@/lib/scheduling";
-import { clinicDateTime, dayRange, formatDateTime, toDateKey } from "@/lib/time";
+import { clinicDateTime, dayRange, toDateKey } from "@/lib/time";
 import {
   appointmentCancelSchema,
   appointmentCreateSchema,
@@ -11,8 +11,10 @@ import {
   meetingLinkSchema,
   slotQuerySchema,
 } from "@/lib/validation/schemas";
+import { deliverNotifications, queueAppointmentNotice } from "@/server/notifications/service";
 import { isOnLeave, windowsOn } from "./availability";
-import { assertCan, audit, type ActorContext } from "./context";
+import { assertFeature } from "./plan";
+import { actorUserId, assertCan, audit, type ActorContext } from "./context";
 
 type Tx = Prisma.TransactionClient;
 
@@ -146,35 +148,19 @@ async function validateBooking(
   return { doctor, startsAt, endsAt };
 }
 
-export async function notifyPatient(
-  tx: Tx,
-  actor: ActorContext,
-  args: { patientId: string; appointmentId: string; type: NotificationType; title: string; body: string },
-) {
-  const patient = await tx.patient.findUniqueOrThrow({ where: { id: args.patientId }, select: { whatsappConsent: true } });
-  // No real WhatsApp API yet. Messages are queued (or skipped without consent) for a future sender.
-  await tx.notification.create({
-    data: {
-      clinicId: actor.clinicId,
-      patientId: args.patientId,
-      appointmentId: args.appointmentId,
-      channel: "WHATSAPP",
-      type: args.type,
-      status: patient.whatsappConsent ? "PENDING" : "SKIPPED",
-      title: args.title,
-      body: args.body,
-    },
-  });
-}
-
 function rethrowSlotRace(err: unknown): never {
   if (isUniqueViolation(err)) throw conflict("This slot has just been booked. Please choose another slot.");
   throw err;
 }
 
-const MODE_LABEL = { AUDIO: "audio", VIDEO: "video", CHAT: "chat" } as const;
+export type CreateOptions = {
+  /** Where the booking came from. WhatsApp bookings come from the patient through the bot. */
+  source?: "CLINIC" | "WHATSAPP";
+  /** The WhatsApp bot replies in the chat itself, so it skips the separate confirmation message. */
+  notify?: boolean;
+};
 
-export async function createAppointment(actor: ActorContext, raw: unknown) {
+export async function createAppointment(actor: ActorContext, raw: unknown, opts: CreateOptions = {}) {
   assertCan(actor, "appointment.manage");
   const input = appointmentCreateSchema.parse(raw);
   const patient = await db.patient.findFirst({
@@ -182,6 +168,8 @@ export async function createAppointment(actor: ActorContext, raw: unknown) {
     select: { id: true, fullName: true },
   });
   if (!patient) throw notFound("Patient");
+  if (input.type === "ONLINE") await assertFeature(actor.clinicId, "onlineConsult");
+  if (input.followUpOfId) await assertFeature(actor.clinicId, "followUps");
   if (input.followUpOfId) {
     const original = await db.appointment.findFirst({
       where: { id: input.followUpOfId, clinicId: actor.clinicId, patientId: patient.id, status: "COMPLETED" },
@@ -190,8 +178,9 @@ export async function createAppointment(actor: ActorContext, raw: unknown) {
     if (!original) throw notFound("Original visit");
   }
 
+  let notice: string | null = null;
   try {
-    return await db.$transaction(async (tx) => {
+    const appt = await db.$transaction(async (tx) => {
       const { doctor, startsAt, endsAt } = await validateBooking(tx, actor, input);
       if (input.type === "ONLINE" && !doctor.isAvailableOnline) {
         throw new AppError("VALIDATION", `${doctor.user.name} does not take online consultations.`, { type: "Choose in-person" });
@@ -209,33 +198,29 @@ export async function createAppointment(actor: ActorContext, raw: unknown) {
           meetingLink: online ? (input.meetingLink ?? null) : null,
           reason: input.reason ?? null,
           followUpOfId: input.followUpOfId ?? null,
-          source: "CLINIC",
+          source: opts.source ?? "CLINIC",
           slotKey: slotKeyFor(doctor.id, startsAt),
-          createdById: actor.userId,
+          createdById: actorUserId(actor),
         },
         select: { id: true, startsAt: true },
       });
-      const kind = online ? `online ${MODE_LABEL[input.onlineMode!]}` : "clinic";
-      await notifyPatient(tx, actor, {
-        patientId: patient.id,
-        appointmentId: appt.id,
-        type: input.followUpOfId ? "FOLLOW_UP" : "APPOINTMENT_CONFIRMATION",
-        title: input.followUpOfId ? "Follow-up booked" : "Appointment confirmed",
-        body: `Your ${kind} appointment with ${doctor.user.name} is confirmed for ${formatDateTime(startsAt)}.`,
-      });
+      if (opts.notify !== false) notice = await queueAppointmentNotice(tx, appt.id, "booked");
       await audit(tx, actor, input.followUpOfId ? "appointment.followUp.create" : "appointment.create", "Appointment", appt.id, {
         doctorId: doctor.id,
         startsAt: startsAt.toISOString(),
         type: input.type,
+        source: opts.source ?? "CLINIC",
       });
       return appt;
     });
+    await deliverNotifications([notice]);
+    return appt;
   } catch (err) {
     rethrowSlotRace(err);
   }
 }
 
-export async function rescheduleAppointment(actor: ActorContext, raw: unknown) {
+export async function rescheduleAppointment(actor: ActorContext, raw: unknown, opts: { notify?: boolean } = {}) {
   assertCan(actor, "appointment.manage");
   const input = appointmentRescheduleSchema.parse(raw);
   const appt = await db.appointment.findFirst({
@@ -245,8 +230,9 @@ export async function rescheduleAppointment(actor: ActorContext, raw: unknown) {
   if (!appt) throw notFound("Appointment");
   if (appt.status !== "BOOKED") throw conflict("Only booked appointments that have not started can be rescheduled.");
 
+  let notice: string | null = null;
   try {
-    return await db.$transaction(async (tx) => {
+    const result = await db.$transaction(async (tx) => {
       const { doctor, startsAt, endsAt } = await validateBooking(tx, actor, {
         doctorId: appt.doctorId,
         patientId: appt.patientId,
@@ -259,25 +245,22 @@ export async function rescheduleAppointment(actor: ActorContext, raw: unknown) {
         data: { startsAt, endsAt, slotKey: slotKeyFor(doctor.id, startsAt) },
         select: { id: true, startsAt: true },
       });
-      await notifyPatient(tx, actor, {
-        patientId: appt.patientId,
-        appointmentId: appt.id,
-        type: "APPOINTMENT_RESCHEDULED",
-        title: "Appointment rescheduled",
-        body: `Your appointment with ${doctor.user.name} has been moved to ${formatDateTime(startsAt)}.`,
-      });
+      if (opts.notify !== false) notice = await queueAppointmentNotice(tx, appt.id, "rescheduled");
       await audit(tx, actor, "appointment.reschedule", "Appointment", appt.id, {
         from: appt.startsAt.toISOString(),
         to: startsAt.toISOString(),
+        doctorId: doctor.id,
       });
       return updated;
     });
+    await deliverNotifications([notice]);
+    return result;
   } catch (err) {
     rethrowSlotRace(err);
   }
 }
 
-export async function cancelAppointment(actor: ActorContext, raw: unknown) {
+export async function cancelAppointment(actor: ActorContext, raw: unknown, opts: { notify?: boolean } = {}) {
   assertCan(actor, "appointment.manage");
   const input = appointmentCancelSchema.parse(raw);
   const appt = await db.appointment.findFirst({
@@ -296,7 +279,8 @@ export async function cancelAppointment(actor: ActorContext, raw: unknown) {
     throw conflict("This appointment can no longer be cancelled.");
   }
 
-  return db.$transaction(async (tx) => {
+  let notice: string | null = null;
+  const result = await db.$transaction(async (tx) => {
     // Clearing slotKey frees the slot for a new booking.
     await tx.appointment.update({
       where: { id: appt.id },
@@ -305,16 +289,12 @@ export async function cancelAppointment(actor: ActorContext, raw: unknown) {
     if (appt.queueEntry && (appt.queueEntry.status === "WAITING" || appt.queueEntry.status === "SKIPPED")) {
       await tx.queueEntry.update({ where: { id: appt.queueEntry.id }, data: { status: "CANCELLED" } });
     }
-    await notifyPatient(tx, actor, {
-      patientId: appt.patientId,
-      appointmentId: appt.id,
-      type: "APPOINTMENT_CANCELLED",
-      title: "Appointment cancelled",
-      body: `Your appointment with ${appt.doctor.user.name} on ${formatDateTime(appt.startsAt)} has been cancelled.`,
-    });
+    if (opts.notify !== false) notice = await queueAppointmentNotice(tx, appt.id, "cancelled");
     await audit(tx, actor, "appointment.cancel", "Appointment", appt.id, { reason: input.reason ?? null });
     return { id: appt.id };
   });
+  await deliverNotifications([notice]);
+  return result;
 }
 
 /** Marks a booked appointment whose time has passed as a no-show. */
@@ -347,6 +327,7 @@ export async function setMeetingLink(actor: ActorContext, raw: unknown) {
   if (!isOwnDoctor) assertCan(actor, "appointment.manage");
   if (actor.role === "DOCTOR" && !isOwnDoctor) throw forbidden();
   if (appt.type !== "ONLINE") throw conflict("Only online appointments have a meeting link.");
+  await assertFeature(actor.clinicId, "onlineConsult");
   if (appt.status === "COMPLETED" || appt.status === "CANCELLED") throw conflict("This appointment is closed.");
   return db.$transaction(async (tx) => {
     await tx.appointment.update({ where: { id: appt.id }, data: { meetingLink: input.meetingLink ?? null } });

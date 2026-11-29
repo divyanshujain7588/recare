@@ -16,7 +16,12 @@
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio",
     "setup": "prisma migrate deploy && prisma db seed",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "notifications:run": "tsx scripts/run-notifications.ts",
+    "demo:reset": "prisma migrate deploy && prisma db seed",
+    "test:e2e": "playwright test",
+    "site:build": "tsx scripts/build-site.ts",
+    "site:publish": "npm run site:build && git subtree push --prefix site origin gh-pages"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
@@ -36,6 +41,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24.19.4",
     "@types/react": "^19",

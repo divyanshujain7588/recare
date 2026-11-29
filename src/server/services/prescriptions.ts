@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { conflict, forbidden, notFound } from "@/lib/errors";
 import { prescriptionDraftSchema, prescriptionIdSchema } from "@/lib/validation/schemas";
+import { deliverNotifications, queuePrescriptionNotice } from "@/server/notifications/service";
 import { assertMedicalAccess } from "./consultations";
 import { assertCan, audit, type ActorContext } from "./context";
 
@@ -108,7 +109,8 @@ export async function issuePrescription(actor: ActorContext, raw: unknown) {
   const itemCount = await db.prescriptionItem.count({ where: { prescriptionId: rx.id } });
   if (itemCount === 0) throw conflict("Add at least one medicine before issuing.");
 
-  return db.$transaction(async (tx) => {
+  let notice: string | null = null;
+  const result = await db.$transaction(async (tx) => {
     const previous = await tx.prescription.findFirst({
       where: { consultationId: rx.consultationId, status: "ISSUED" },
       select: { id: true },
@@ -120,29 +122,16 @@ export async function issuePrescription(actor: ActorContext, raw: unknown) {
     });
     if (res.count === 0) throw conflict("This prescription has already been issued.");
 
-    const consultation = await tx.consultation.findUniqueOrThrow({
-      where: { id: rx.consultationId },
-      select: { appointmentId: true, patient: { select: { whatsappConsent: true } }, doctor: { select: { user: { select: { name: true } } } } },
-    });
-    await tx.notification.create({
-      data: {
-        clinicId: actor.clinicId,
-        patientId: rx.patientId,
-        appointmentId: consultation.appointmentId,
-        channel: "WHATSAPP",
-        type: "PRESCRIPTION",
-        status: consultation.patient.whatsappConsent ? "PENDING" : "SKIPPED",
-        title: previous ? "Updated prescription" : "Your prescription",
-        // The message body carries no medical details. The PDF is attached by the sender (future WhatsApp integration).
-        body: `${consultation.doctor.user.name} has issued your prescription${previous ? " (corrected version)" : ""}.`,
-      },
-    });
+    // The patient gets the prescription in their own WhatsApp chat (confidential: hidden from staff in the inbox).
+    notice = await queuePrescriptionNotice(tx, rx.id, !!previous);
     await audit(tx, actor, "prescription.issue", "Prescription", rx.id, {
       version: rx.version,
       supersedes: previous?.id ?? null,
     });
     return { id: rx.id, version: rx.version, superseded: previous?.id ?? null };
   });
+  await deliverNotifications([notice]);
+  return result;
 }
 
 /** Starts a correction: a new draft pre-filled from the current issued version. */

@@ -27,12 +27,14 @@ describe("appointment conflicts", () => {
   const book = (patientId: string, time: string, date = tomorrow()) =>
     createAppointment(ctx.asReceptionist, { patientId, doctorId: ctx.doctor.id, date, time, type: "IN_PERSON" });
 
-  it("books a free slot and queues a WhatsApp confirmation", async () => {
+  it("books a free slot and sends a (mock) WhatsApp confirmation", async () => {
     const appt = await book(p1.id, "10:00");
     expect(appt.id).toBeTruthy();
     const n = await db.notification.findFirst({ where: { appointmentId: appt.id } });
     expect(n?.type).toBe("APPOINTMENT_CONFIRMATION");
-    expect(n?.status).toBe("PENDING");
+    expect(n?.status).toBe("SENT");
+    const msg = await db.whatsAppMessage.findFirst({ where: { notificationId: n!.id } });
+    expect(msg?.direction).toBe("OUTBOUND");
   });
 
   it("prevents a duplicate booking of the same doctor slot", async () => {

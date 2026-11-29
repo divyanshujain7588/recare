@@ -3,10 +3,12 @@ import { Check, Minus } from "lucide-react";
 import type { Role } from "@prisma/client";
 import { requirePageAccess } from "@/lib/auth/session";
 import { can, PERMISSION_LABELS, ROLE_LABELS } from "@/lib/auth/permissions";
+import { getPlan } from "@/lib/plans";
 import { getClinicProfile, listStaff } from "@/server/services/settings";
 import { PageHeader } from "@/components/shared/page-header";
 import { ClinicProfileForm } from "@/components/settings/clinic-profile-form";
 import { StaffManager } from "@/components/settings/staff-manager";
+import { PlanSettings } from "@/components/plans/plan-settings";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -18,7 +20,7 @@ const ROLES: Role[] = ["CLINIC_ADMIN", "RECEPTIONIST", "DOCTOR"];
 export default async function SettingsPage({ searchParams }: PageProps<"/clinic/settings">) {
   const actor = await requirePageAccess("settings.view");
   const sp = await searchParams;
-  const tab = typeof sp.tab === "string" && ["profile", "staff", "roles"].includes(sp.tab) ? sp.tab : "profile";
+  const tab = typeof sp.tab === "string" && ["profile", "staff", "roles", "plan"].includes(sp.tab) ? sp.tab : "profile";
   const [clinic, staff] = await Promise.all([getClinicProfile(actor), listStaff(actor)]);
   const isAdmin = can(actor.role, "settings.manage");
 
@@ -33,7 +35,12 @@ export default async function SettingsPage({ searchParams }: PageProps<"/clinic/
           <TabsTrigger value="profile">Clinic profile</TabsTrigger>
           <TabsTrigger value="staff">Staff</TabsTrigger>
           <TabsTrigger value="roles">Roles &amp; permissions</TabsTrigger>
+          <TabsTrigger value="plan">Plan</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="plan">
+          <PlanSettings current={actor.clinicPlan} canSwitch={isAdmin} demoMode={process.env.DEMO_MODE === "true"} />
+        </TabsContent>
 
         <TabsContent value="profile">
           <Card className="max-w-3xl">
@@ -49,7 +56,13 @@ export default async function SettingsPage({ searchParams }: PageProps<"/clinic/
 
         <TabsContent value="staff">
           <Card className="gap-0 py-0">
-            <StaffManager staff={staff} canManage={can(actor.role, "staff.manage")} currentUserId={actor.userId} />
+            <StaffManager
+              staff={staff}
+              canManage={can(actor.role, "staff.manage")}
+              currentUserId={actor.userId}
+              doctorLimit={getPlan(actor.clinicPlan).doctorLimit}
+              planName={getPlan(actor.clinicPlan).name}
+            />
           </Card>
         </TabsContent>
 

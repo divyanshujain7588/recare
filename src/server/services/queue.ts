@@ -5,7 +5,7 @@ import { conflict, forbidden, isUniqueViolation, notFound } from "@/lib/errors";
 import { appointmentStatusForQueue, nextQueueStatus } from "@/lib/scheduling";
 import { dayRange, toDateKey } from "@/lib/time";
 import { callNextSchema, checkInSchema, queueUpdateSchema, walkInSchema } from "@/lib/validation/schemas";
-import { assertCan, audit, type ActorContext } from "./context";
+import { actorUserId, assertCan, audit, type ActorContext } from "./context";
 
 type Tx = Prisma.TransactionClient;
 
@@ -169,7 +169,7 @@ export async function checkInWalkIn(actor: ActorContext, raw: unknown) {
         status: "WAITING",
         source: "WALK_IN",
         reason: input.reason ?? null,
-        createdById: actor.userId,
+        createdById: actorUserId(actor),
       },
       select: { id: true },
     });

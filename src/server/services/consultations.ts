@@ -1,7 +1,8 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { AppError, conflict, forbidden, notFound } from "@/lib/errors";
-import { formatDate, toDateKey } from "@/lib/time";
+import { toDateKey } from "@/lib/time";
+import { deliverNotifications, queueVisitCompleted } from "@/server/notifications/service";
 import { appointmentIdSchema, consultationSchema, medicalHistorySchema } from "@/lib/validation/schemas";
 import { PATIENT_BASIC_SELECT } from "./patients";
 import { beginConsultation } from "./queue";
@@ -202,7 +203,8 @@ export async function completeConsultation(actor: ActorContext, raw: unknown) {
   if (input.followUpDate && input.followUpDate <= toDateKey()) errors.followUpDate = "Follow-up must be after today";
   if (Object.keys(errors).length) throw new AppError("VALIDATION", "Please fix the highlighted fields.", errors);
 
-  return db.$transaction(async (tx) => {
+  let notice: string | null = null;
+  const result = await db.$transaction(async (tx) => {
     const now = new Date();
     const res = await tx.consultation.updateMany({
       where: { id: consultationId, status: "IN_PROGRESS" },
@@ -213,28 +215,16 @@ export async function completeConsultation(actor: ActorContext, raw: unknown) {
     if (appt.queueEntry) {
       await tx.queueEntry.update({ where: { id: appt.queueEntry.id }, data: { status: "COMPLETED", completedAt: now } });
     }
-    const patient = await tx.patient.findUniqueOrThrow({ where: { id: appt.patientId }, select: { whatsappConsent: true } });
-    await tx.notification.create({
-      data: {
-        clinicId: actor.clinicId,
-        patientId: appt.patientId,
-        appointmentId: appt.id,
-        channel: "WHATSAPP",
-        type: input.followUpDate ? "FOLLOW_UP" : "GENERAL",
-        status: patient.whatsappConsent ? "PENDING" : "SKIPPED",
-        title: "Thank you for visiting",
-        // Deliberately no medical content: the message only confirms the visit and any follow-up date.
-        body: input.followUpDate
-          ? `Thank you for visiting. Your follow-up is due on ${formatDate(new Date(`${input.followUpDate}T00:00:00Z`))}.`
-          : "Thank you for visiting. Get well soon.",
-      },
-    });
+    // "Thank you" message: no medical content, only the follow-up date if one was set.
+    notice = await queueVisitCompleted(tx, appt.id, input.followUpDate ?? null);
     await audit(tx, actor, "consultation.complete", "Consultation", consultationId, {
       appointmentId: appt.id,
       followUp: !!input.followUpDate,
     });
     return { consultationId };
   });
+  await deliverNotifications([notice]);
+  return result;
 }
 
 export async function saveMedicalHistory(actor: ActorContext, raw: unknown) {

@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { addDays, toDateKey } from "@/lib/time";
 import { assertCan, type ActorContext } from "./context";
+import { assertFeature } from "./plan";
 
 /**
  * Follow-ups recommended by doctors, for reception to schedule.
@@ -8,6 +9,7 @@ import { assertCan, type ActorContext } from "./context";
  */
 export async function listFollowUps(actor: ActorContext, opts: { windowDays?: number } = {}) {
   assertCan(actor, "followUp.view");
+  await assertFeature(actor.clinicId, "followUps");
   const today = toDateKey();
   const rows = await db.consultation.findMany({
     where: {

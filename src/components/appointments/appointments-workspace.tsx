@@ -59,6 +59,7 @@ type Props = {
   initialPatient: PickedPatient | null;
   /** Working hours / leave per date for the filtered doctor (null when no doctor filter). */
   schedule: Record<string, DayInfo> | null;
+  onlineAllowed: boolean;
 };
 
 const STATUS_BORDER: Record<string, string> = {
@@ -362,6 +363,7 @@ export function AppointmentsWorkspace(props: Props) {
       ) : null}
 
       <BookAppointmentDialog
+        onlineAllowed={props.onlineAllowed}
         open={bookOpen}
         onOpenChange={setBookOpen}
         doctors={doctors}

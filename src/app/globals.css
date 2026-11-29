@@ -108,4 +108,9 @@
   h1, h2, h3 {
     letter-spacing: -0.01em;
   }
+  /* Grid items default to min-width: auto, so a wide table would stretch the whole page on phones.
+     Letting them shrink keeps wide content scrolling inside its own card instead. */
+  .grid > * {
+    min-width: 0;
+  }
 }
