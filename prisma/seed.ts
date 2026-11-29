@@ -24,18 +24,21 @@ const FIRST_F = ["Ananya", "Diya", "Isha", "Priya", "Sneha", "Neha", "Kavita", "
 const LAST = ["Patil", "Joshi", "Kulkarni", "Deshmukh", "Pawar", "Jadhav", "Gokhale", "Sharma", "Verma", "Nair", "Reddy", "Gupta", "Agarwal", "Bhosale", "Chavan", "Shah", "Mishra", "Iyer", "Pillai", "Saxena"];
 const AREAS = ["Kothrud", "Baner", "Aundh", "Hadapsar", "Viman Nagar", "Wakad", "Shivajinagar", "Karve Nagar", "Erandwane", "Kharadi"];
 const REASONS = ["Fever and cold", "Follow-up visit", "Cough for 3 days", "Headache", "Skin rash", "Routine check-up", "Stomach pain", "Back pain", "Allergy", "BP review", "Diabetes review", "Child vaccination query", null, null];
+const ALLERGIES = ["Penicillin", "Sulfa drugs", "Peanuts", "Dust mites", null, null, null, null];
+const CONDITIONS = ["Type 2 diabetes", "Hypertension", "Hypothyroidism", "Asthma", null, null, null];
 const DIAGNOSES = ["Acute viral fever", "Upper respiratory tract infection", "Tension headache", "Allergic rhinitis", "Contact dermatitis", "Gastritis", "Lumbar strain", "Essential hypertension (controlled)", "Type 2 diabetes (follow-up)", "Acne vulgaris"];
 const MEDICINES = [
-  { medicineName: "Paracetamol 650", dosage: "650 mg", frequency: "1-0-1", durationDays: 3, instructions: "After food" },
-  { medicineName: "Cetirizine", dosage: "10 mg", frequency: "0-0-1", durationDays: 5, instructions: "At night" },
-  { medicineName: "Pantoprazole", dosage: "40 mg", frequency: "1-0-0", durationDays: 7, instructions: "Before breakfast" },
-  { medicineName: "Amoxicillin", dosage: "500 mg", frequency: "1-1-1", durationDays: 5, instructions: "After food" },
-  { medicineName: "ORS sachet", dosage: "1 sachet", frequency: "1-1-1", durationDays: 3, instructions: "Mix in 1 litre water" },
-  { medicineName: "Calamine lotion", dosage: "Apply thin layer", frequency: "1-0-1", durationDays: 7, instructions: "External use" },
-  { medicineName: "Vitamin D3", dosage: "60000 IU", frequency: "Once a week", durationDays: 56, instructions: "After food" },
+  { medicineName: "Paracetamol 650", dosage: "650 mg", frequency: "1-0-1", durationDays: 3, timing: "After food", instructions: "Only if fever above 100°F" },
+  { medicineName: "Cetirizine", dosage: "10 mg", frequency: "0-0-1", durationDays: 5, timing: "At bedtime", instructions: null },
+  { medicineName: "Pantoprazole", dosage: "40 mg", frequency: "1-0-0", durationDays: 7, timing: "Empty stomach", instructions: "30 minutes before breakfast" },
+  { medicineName: "Amoxicillin", dosage: "500 mg", frequency: "1-1-1", durationDays: 5, timing: "After food", instructions: "Complete the full course" },
+  { medicineName: "ORS sachet", dosage: "1 sachet", frequency: "1-1-1", durationDays: 3, timing: null, instructions: "Mix in 1 litre water" },
+  { medicineName: "Calamine lotion", dosage: "Thin layer", frequency: "1-0-1", durationDays: 7, timing: null, instructions: "External use only" },
+  { medicineName: "Vitamin D3", dosage: "60000 IU", frequency: "Once a week", durationDays: 56, timing: "After food", instructions: null },
 ];
 
 type DoctorSeed = {
+  leaveInDays?: number; // mark the doctor's first working day on/after today+N as leave
   name: string;
   email: string;
   specialization: string;
@@ -51,6 +54,9 @@ async function wipe() {
   await db.$transaction([
     db.auditLog.deleteMany(),
     db.notification.deleteMany(),
+    db.invoiceItem.deleteMany(),
+    db.medicalHistory.deleteMany(),
+    db.doctorLeave.deleteMany(),
     db.whatsAppMessage.deleteMany(),
     db.whatsAppConversation.deleteMany(),
     db.payment.deleteMany(),
@@ -149,6 +155,19 @@ async function seedClinic(opts: {
     );
   }
   await db.clinic.update({ where: { id: clinic.id }, data: { patientSeq: opts.patientCount } });
+  for (const p of patients) {
+    if (!chance(0.65)) continue;
+    await db.medicalHistory.create({
+      data: {
+        clinicId: clinic.id,
+        patientId: p.id,
+        allergies: pick(ALLERGIES),
+        chronicConditions: pick(CONDITIONS),
+        currentMedications: chance(0.3) ? "Metformin 500 mg 1-0-1" : null,
+        familyHistory: chance(0.3) ? "Father: hypertension" : null,
+      },
+    });
+  }
 
   // Appointments from 14 days ago to 7 days ahead.
   const today = toDateKey();
@@ -157,10 +176,19 @@ async function seedClinic(opts: {
   const counts = { appointments: 0, consultations: 0, invoices: 0 };
 
   for (const doc of doctors) {
-    const todays: { id: string; patientId: string; startsAt: Date }[] = [];
+    const todays: { id: string; patientId: string; startsAt: Date; type: "IN_PERSON" | "ONLINE" }[] = [];
+    let leaveDate: string | null = null;
+    if (doc.leaveInDays != null) {
+      for (let i = doc.leaveInDays; i < doc.leaveInDays + 7 && !leaveDate; i++) {
+        if (doc.days.includes(dayOfWeek(addDays(today, i)))) leaveDate = addDays(today, i);
+      }
+      if (leaveDate) {
+        await db.doctorLeave.create({ data: { clinicId: clinic.id, doctorId: doc.profile.id, date: leaveDate, reason: "Medical conference" } });
+      }
+    }
     for (let offset = -14; offset <= 7; offset++) {
       const date = addDays(today, offset);
-      if (!doc.days.includes(dayOfWeek(date))) continue;
+      if (!doc.days.includes(dayOfWeek(date)) || date === leaveDate) continue;
       const times = generateSlotTimes(doc.windows, doc.slot);
       const fill = offset < 0 ? 0.45 : offset === 0 ? 0.6 : 0.25;
 
@@ -172,9 +200,10 @@ async function seedClinic(opts: {
         if (busy.has(key)) continue;
         busy.add(key);
 
-        let status: AppointmentStatus = "SCHEDULED";
+        let status: AppointmentStatus = "BOOKED";
         if (offset < 0) status = chance(0.82) ? "COMPLETED" : chance(0.6) ? "CANCELLED" : "NO_SHOW";
         const type = chance(0.15) ? "ONLINE" : "IN_PERSON";
+        const onlineMode = type === "ONLINE" ? pick(["VIDEO", "VIDEO", "AUDIO", "CHAT"] as const) : null;
         const appt = await db.appointment.create({
           data: {
             clinicId: clinic.id,
@@ -184,6 +213,9 @@ async function seedClinic(opts: {
             endsAt: new Date(startsAt.getTime() + doc.slot * 60000),
             type,
             status,
+            onlineMode,
+            // Fictional placeholder links on the reserved example.com domain.
+            meetingLink: onlineMode && chance(0.7) ? `https://meet.example.com/${opts.clinic.code.toLowerCase()}-${Math.floor(rand() * 1e6)}` : null,
             source: chance(0.25) ? "WHATSAPP" : "CLINIC",
             reason: pick(REASONS),
             slotKey: status === "CANCELLED" ? null : slotKeyFor(doc.profile.id, startsAt),
@@ -194,9 +226,10 @@ async function seedClinic(opts: {
           },
         });
         counts.appointments++;
-        if (offset === 0) todays.push({ id: appt.id, patientId: patient.id, startsAt });
+        if (offset === 0) todays.push({ id: appt.id, patientId: patient.id, startsAt, type });
         if (status === "COMPLETED") {
-          await completeVisit(appt.id, patient.id, startsAt, doc.profile.id, doc.feeRupees, true);
+          // Most past visits are billed; a few from the last 3 days are left "ready to bill".
+          await completeVisit(appt.id, patient.id, startsAt, doc.profile.id, doc.feeRupees, offset < -3 || chance(0.6) ? "bill" : "none");
         }
         if (offset > 0 && patient.whatsappConsent) {
           await db.notification.create({
@@ -217,9 +250,10 @@ async function seedClinic(opts: {
 
     // Today's queue, assigned by position so the demo looks alive at any hour:
     // first ~40% completed, then one with the doctor, then up to 3 waiting, rest still to arrive.
-    const doneCount = Math.floor(todays.length * 0.4);
+    const inPerson = todays.filter((t) => t.type === "IN_PERSON");
+    const doneCount = Math.floor(inPerson.length * 0.4);
     let token = 0;
-    for (const [i, a] of todays.entries()) {
+    for (const [i, a] of inPerson.entries()) {
       let qStatus: "COMPLETED" | "IN_CONSULTATION" | "WAITING" | null = null;
       if (i < doneCount) qStatus = "COMPLETED";
       else if (i === doneCount) qStatus = "IN_CONSULTATION";
@@ -241,18 +275,32 @@ async function seedClinic(opts: {
           completedAt: qStatus === "COMPLETED" ? new Date(a.startsAt.getTime() + doc.slot * 60000) : null,
         },
       });
-      await db.appointment.update({
-        where: { id: a.id },
-        data: { status: qStatus === "WAITING" ? "CHECKED_IN" : qStatus },
-      });
+      await db.appointment.update({ where: { id: a.id }, data: { status: qStatus } });
       if (qStatus === "COMPLETED") {
-        await completeVisit(a.id, a.patientId, a.startsAt, doc.profile.id, doc.feeRupees, chance(0.5));
+        // Half of today's finished visits are still waiting for reception to bill them.
+        await completeVisit(a.id, a.patientId, a.startsAt, doc.profile.id, doc.feeRupees, chance(0.5) ? "bill" : "none");
+      } else if (qStatus === "IN_CONSULTATION") {
+        await db.consultation.create({
+          data: {
+            clinicId: clinic.id,
+            appointmentId: a.id,
+            doctorId: doc.profile.id,
+            patientId: a.patientId,
+            status: "IN_PROGRESS",
+            chiefComplaint: pick(REASONS.filter(Boolean)) as string,
+            bloodPressure: "124/82",
+            pulse: 78,
+            startedAt: a.startsAt,
+          },
+        });
       }
     }
   }
   await db.clinic.update({ where: { id: clinic.id }, data: { invoiceSeq } });
 
-  async function completeVisit(appointmentId: string, patientId: string, startsAt: Date, doctorId: string, feeRupees: number, paid: boolean) {
+  async function completeVisit(appointmentId: string, patientId: string, startsAt: Date, doctorId: string, feeRupees: number, billing: "bill" | "none") {
+    const visitDate = toDateKey(startsAt);
+    const followUp = chance(0.3) ? addDays(visitDate, pick([7, 10, 14])) : null;
     const consultation = await db.consultation.create({
       data: {
         clinicId: clinic.id,
@@ -261,48 +309,91 @@ async function seedClinic(opts: {
         patientId,
         status: "COMPLETED",
         chiefComplaint: pick(REASONS.filter(Boolean)) as string,
+        symptoms: pick(["Since 2 days", "On and off for a week", "Worse at night", "After meals"]),
+        bloodPressure: `${110 + Math.floor(rand() * 30)}/${70 + Math.floor(rand() * 15)}`,
+        pulse: 70 + Math.floor(rand() * 20),
+        temperatureC: Math.round((36.6 + rand() * 2) * 10) / 10,
+        weightKg: Math.round((45 + rand() * 40) * 10) / 10,
         diagnosis: pick(DIAGNOSES),
         clinicalNotes: "Examined. Advised rest and plenty of fluids. Review if symptoms persist.",
-        vitals: JSON.stringify({ bp: `${110 + Math.floor(rand() * 30)}/${70 + Math.floor(rand() * 15)}`, pulse: 70 + Math.floor(rand() * 20), tempC: 36.6 + Math.round(rand() * 20) / 10 }),
+        followUpDate: followUp,
         startedAt: startsAt,
         completedAt: new Date(startsAt.getTime() + 12 * 60000),
       },
     });
     const items = [pick(MEDICINES), pick(MEDICINES)].filter((m, i, arr) => arr.findIndex((x) => x.medicineName === m.medicineName) === i);
-    await db.prescription.create({
+    const corrected = chance(0.04); // a few visits show the correction workflow: v1 superseded by v2
+    const v1 = await db.prescription.create({
       data: {
         clinicId: clinic.id,
         consultationId: consultation.id,
         doctorId,
         patientId,
-        status: "ISSUED",
+        version: 1,
+        status: corrected ? "SUPERSEDED" : "ISSUED",
         issuedAt: consultation.completedAt,
-        advice: "Drink plenty of water. Follow up after 1 week if needed.",
+        advice: "Drink plenty of water. Rest well.",
+        followUpDate: followUp,
         items: { create: items.map((m, i) => ({ ...m, sortOrder: i })) },
       },
     });
+    if (corrected) {
+      await db.prescription.create({
+        data: {
+          clinicId: clinic.id,
+          consultationId: consultation.id,
+          doctorId,
+          patientId,
+          version: 2,
+          status: "ISSUED",
+          supersedesId: v1.id,
+          issuedAt: new Date((consultation.completedAt ?? startsAt).getTime() + 20 * 60000),
+          advice: "Drink plenty of water. Rest well. (Dose corrected)",
+          followUpDate: followUp,
+          items: { create: items.map((m, i) => ({ ...m, durationDays: m.durationDays + 2, sortOrder: i })) },
+        },
+      });
+    }
     counts.consultations++;
+    if (billing === "none") return;
 
     invoiceSeq++;
-    const total = feeRupees * 100;
-    const isPaid = paid && chance(0.88);
+    const lines: { kind: "CONSULTATION" | "PROCEDURE"; description: string; quantity: number; unitPrice: number }[] = [
+      { kind: "CONSULTATION", description: "Consultation fee", quantity: 1, unitPrice: feeRupees * 100 },
+    ];
+    if (chance(0.2)) lines.push({ kind: "PROCEDURE", description: pick(["Dressing", "Nebulisation", "ECG"]), quantity: 1, unitPrice: pick([150, 250, 300]) * 100 });
+    const subtotal = lines.reduce((t, l) => t + l.quantity * l.unitPrice, 0);
+    const discount = chance(0.1) ? 5000 : 0;
+    const total = subtotal - discount;
+    const r = rand();
+    const paidAmount = r < 0.78 ? total : r < 0.86 ? Math.round(total / 2) : 0;
     const invoice = await db.invoice.create({
       data: {
         clinicId: clinic.id,
         invoiceNumber: `INV-${opts.clinic.code}-${String(invoiceSeq).padStart(6, "0")}`,
         patientId,
         appointmentId,
-        subtotal: total,
+        subtotal,
+        discount,
         total,
-        amountPaid: isPaid ? total : 0,
-        status: isPaid ? "PAID" : "UNPAID",
+        amountPaid: paidAmount,
+        status: paidAmount === 0 ? "UNPAID" : paidAmount < total ? "PARTIALLY_PAID" : "PAID",
         issuedAt: consultation.completedAt ?? startsAt,
         createdById: staffId,
+        items: { create: lines.map((l, i) => ({ ...l, clinicId: clinic.id, amount: l.quantity * l.unitPrice, sortOrder: i })) },
       },
     });
-    if (isPaid) {
+    if (paidAmount > 0) {
       await db.payment.create({
-        data: { clinicId: clinic.id, invoiceId: invoice.id, amount: total, method: pick(["CASH", "UPI", "UPI", "CARD"] as const), receivedById: staffId, paidAt: invoice.issuedAt },
+        data: {
+          clinicId: clinic.id,
+          invoiceId: invoice.id,
+          amount: paidAmount,
+          method: pick(["CASH", "UPI", "UPI", "CARD"] as const),
+          reference: chance(0.5) ? `UPI${Math.floor(rand() * 1e9)}` : null,
+          receivedById: staffId,
+          paidAt: invoice.issuedAt,
+        },
       });
     }
     counts.invoices++;
@@ -359,7 +450,7 @@ async function main() {
     receptionist: { name: "Pooja Shinde", email: "reception@sanjeevani.test" },
     doctors: [
       { name: "Dr. Arjun Deshpande", email: "dr.arjun@sanjeevani.test", specialization: "General Physician", qualification: "MBBS, MD (Medicine)", feeRupees: 500, slot: 15, days: [1, 2, 3, 4, 5, 6], windows: [{ startTime: "10:00", endTime: "13:00" }, { startTime: "17:00", endTime: "20:00" }] },
-      { name: "Dr. Kavya Iyer", email: "dr.kavya@sanjeevani.test", specialization: "Pediatrician", qualification: "MBBS, DCH", feeRupees: 600, slot: 20, days: [1, 2, 3, 4, 5], windows: [{ startTime: "09:30", endTime: "13:30" }] },
+      { name: "Dr. Kavya Iyer", email: "dr.kavya@sanjeevani.test", specialization: "Pediatrician", qualification: "MBBS, DCH", feeRupees: 600, slot: 20, days: [1, 2, 3, 4, 5], windows: [{ startTime: "09:30", endTime: "13:30" }], leaveInDays: 3 },
       { name: "Dr. Rohan Mehta", email: "dr.rohan@sanjeevani.test", specialization: "Dermatologist", qualification: "MBBS, MD (Dermatology)", feeRupees: 800, slot: 30, days: [0, 2, 4, 6], windows: [{ startTime: "11:00", endTime: "15:00" }] },
     ],
     patientCount: 48,

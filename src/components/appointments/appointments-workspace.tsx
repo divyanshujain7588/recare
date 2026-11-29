@@ -12,13 +12,17 @@ import {
   List,
   LogIn,
   MoreHorizontal,
+  Link2,
+  Receipt,
   User,
+  UserX,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { AppointmentListItem } from "@/server/services/appointments";
-import { checkInAction } from "@/server/actions/clinic";
-import { addDays, formatDateKey, formatTime, toDateKey, formatDateTime } from "@/lib/time";
+import { checkInAction, markNoShowAction } from "@/server/actions/clinic";
+import { MeetingLinkDialog, type MeetingLinkTarget } from "./meeting-link-dialog";
+import { addDays, formatDateKey, formatTime, formatTimeKey, toDateKey, formatDateTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -53,11 +57,14 @@ type Props = {
   canCheckIn: boolean;
   openNew: boolean;
   initialPatient: PickedPatient | null;
+  /** Working hours / leave per date for the filtered doctor (null when no doctor filter). */
+  schedule: Record<string, DayInfo> | null;
 };
 
 const STATUS_BORDER: Record<string, string> = {
-  SCHEDULED: "border-l-blue-500",
-  CHECKED_IN: "border-l-amber-500",
+  BOOKED: "border-l-blue-500",
+  CHECKED_IN: "border-l-slate-400",
+  WAITING: "border-l-amber-500",
   IN_CONSULTATION: "border-l-violet-500",
   COMPLETED: "border-l-green-600",
   CANCELLED: "border-l-slate-300",
@@ -65,13 +72,14 @@ const STATUS_BORDER: Record<string, string> = {
 };
 
 export function AppointmentsWorkspace(props: Props) {
-  const { view, date, weekStart, appointments, doctors, today, canManage, canCheckIn } = props;
+  const { view, date, weekStart, appointments, doctors, today, canManage, canCheckIn, schedule } = props;
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const [bookOpen, setBookOpen] = useState(props.openNew && canManage);
   const [reschedule, setReschedule] = useState<RescheduleTarget | null>(null);
   const [cancel, setCancel] = useState<CancelTarget | null>(null);
+  const [linkTarget, setLinkTarget] = useState<MeetingLinkTarget | null>(null);
   const [pending, startTransition] = useTransition();
 
   const go = (patch: Record<string, string | null>) => {
@@ -95,12 +103,25 @@ export function AppointmentsWorkspace(props: Props) {
       }
     });
 
+  const noShow = (a: AppointmentListItem) =>
+    startTransition(async () => {
+      const res = await markNoShowAction({ appointmentId: a.id });
+      if (!res.ok) toast.error(res.error);
+      else {
+        toast.success(`${a.patient.fullName} marked as no-show`);
+        router.refresh();
+      }
+    });
+
   const actions = (a: AppointmentListItem, trigger?: React.ReactNode) => {
     const isToday = toDateKey(a.startsAt) === today;
     const future = a.startsAt > new Date();
-    const canResched = canManage && a.status === "SCHEDULED" && future;
-    const canCancel = canManage && (a.status === "SCHEDULED" || a.status === "CHECKED_IN");
-    const canCheck = canCheckIn && a.status === "SCHEDULED" && isToday;
+    const canResched = canManage && a.status === "BOOKED" && future;
+    const canCancel = canManage && ["BOOKED", "CHECKED_IN", "WAITING"].includes(a.status);
+    const canCheck = canCheckIn && a.status === "BOOKED" && isToday;
+    const canNoShow = canManage && a.status === "BOOKED" && !future;
+    const canLink = canManage && a.type === "ONLINE" && !["COMPLETED", "CANCELLED", "NO_SHOW"].includes(a.status);
+    const canBill = canManage && a.status === "COMPLETED";
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -132,11 +153,28 @@ export function AppointmentsWorkspace(props: Props) {
               <Clock /> Reschedule
             </DropdownMenuItem>
           ) : null}
+          {canLink ? (
+            <DropdownMenuItem onSelect={() => setLinkTarget({ appointmentId: a.id, patientName: a.patient.fullName, current: a.meetingLink })}>
+              <Link2 /> {a.meetingLink ? "Change meeting link" : "Add meeting link"}
+            </DropdownMenuItem>
+          ) : null}
+          {canBill ? (
+            <DropdownMenuItem asChild>
+              <Link href={a.invoice ? `/clinic/billing/${a.invoice.id}` : `/clinic/billing?bill=${a.id}`}>
+                <Receipt /> {a.invoice ? "View bill" : "Create bill"}
+              </Link>
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem asChild>
             <Link href={`/clinic/patients/${a.patient.id}`}>
               <User /> View patient
             </Link>
           </DropdownMenuItem>
+          {canNoShow ? (
+            <DropdownMenuItem onSelect={() => noShow(a)} disabled={pending}>
+              <UserX /> Mark no-show
+            </DropdownMenuItem>
+          ) : null}
           {canCancel ? (
             <>
               <DropdownMenuSeparator />
@@ -245,7 +283,10 @@ export function AppointmentsWorkspace(props: Props) {
       {view === "list" ? (
         <Card className="gap-0 py-0">
           <div className="flex items-center justify-between border-b px-4 py-3 text-sm">
-            <span className="font-medium">{date === today ? "Today" : formatDateKey(date)}</span>
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-medium">{date === today ? "Today" : formatDateKey(date)}</span>
+              {schedule ? <DayHours info={schedule[date]} inline /> : null}
+            </span>
             <span className="text-muted-foreground">{activeCount} active appointments</span>
           </div>
           {appointments.length ? (
@@ -272,9 +313,12 @@ export function AppointmentsWorkspace(props: Props) {
             const isToday = day === today;
             return (
               <Card key={day} className={cn("min-h-40 gap-0 py-0", isToday && "border-primary/50")}>
-                <div className={cn("flex items-center justify-between border-b px-3 py-2", isToday && "bg-accent")}>
-                  <span className={cn("text-sm font-medium", isToday && "text-accent-foreground")}>{formatDateKey(day)}</span>
-                  <span className="text-xs text-muted-foreground tabular-nums">{items.filter((a) => a.status !== "CANCELLED").length}</span>
+                <div className={cn("border-b px-3 py-2", isToday && "bg-accent")}>
+                  <div className="flex items-center justify-between">
+                    <span className={cn("text-sm font-medium", isToday && "text-accent-foreground")}>{formatDateKey(day)}</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">{items.filter((a) => a.status !== "CANCELLED").length}</span>
+                  </div>
+                  {schedule ? <DayHours info={schedule[day]} /> : null}
                 </div>
                 <div className="flex max-h-[520px] flex-col gap-1.5 overflow-y-auto p-2">
                   {items.length === 0 ? <p className="py-4 text-center text-xs text-muted-foreground">No appointments</p> : null}
@@ -311,7 +355,7 @@ export function AppointmentsWorkspace(props: Props) {
 
       {view === "calendar" ? (
         <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground">
-          {(["SCHEDULED", "CHECKED_IN", "IN_CONSULTATION", "COMPLETED", "NO_SHOW", "CANCELLED"] as const).map((s) => (
+          {(["BOOKED", "WAITING", "IN_CONSULTATION", "COMPLETED", "NO_SHOW", "CANCELLED"] as const).map((s) => (
             <AppointmentStatusBadge key={s} status={s} />
           ))}
         </div>
@@ -328,6 +372,24 @@ export function AppointmentsWorkspace(props: Props) {
       />
       <RescheduleDialog target={reschedule} today={today} onOpenChange={(o) => !o && setReschedule(null)} />
       <CancelAppointmentDialog target={cancel} onOpenChange={(o) => !o && setCancel(null)} />
+      <MeetingLinkDialog target={linkTarget} onOpenChange={(o) => !o && setLinkTarget(null)} />
     </>
+  );
+}
+
+export type DayInfo = { onLeave: boolean; leaveReason: string | null; windows: { startTime: string; endTime: string }[] };
+
+/** The filtered doctor's hours for a day: working windows (gaps are breaks), "Not working" or "On leave". */
+function DayHours({ info, inline = false }: { info?: DayInfo; inline?: boolean }) {
+  if (!info) return null;
+  const cls = inline ? "text-xs" : "mt-0.5 block text-[11px] leading-tight";
+  if (info.onLeave) {
+    return <span className={cn(cls, "font-medium text-red-700")}>On leave{info.leaveReason ? ` · ${info.leaveReason}` : ""}</span>;
+  }
+  if (info.windows.length === 0) return <span className={cn(cls, "text-muted-foreground")}>Not working</span>;
+  return (
+    <span className={cn(cls, "text-muted-foreground tabular-nums")}>
+      {info.windows.map((w) => `${formatTimeKey(w.startTime)}–${formatTimeKey(w.endTime)}`).join(", ")}
+    </span>
   );
 }

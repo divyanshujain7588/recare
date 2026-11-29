@@ -10,6 +10,9 @@ export async function resetDb() {
   await db.$transaction([
     db.auditLog.deleteMany(),
     db.notification.deleteMany(),
+    db.invoiceItem.deleteMany(),
+    db.medicalHistory.deleteMany(),
+    db.doctorLeave.deleteMany(),
     db.whatsAppMessage.deleteMany(),
     db.whatsAppConversation.deleteMany(),
     db.payment.deleteMany(),
@@ -99,4 +102,20 @@ export async function expectAppError(promise: Promise<unknown>, code: string) {
     return err as Error;
   }
   throw new Error(`Expected AppError ${code}, but the call succeeded`);
+}
+
+/** Walk-in + doctor "call next": returns an appointment that is IN_CONSULTATION with a draft consultation. */
+export async function startVisit(ctx: Awaited<ReturnType<typeof makeClinic>>, patientId: string) {
+  const { checkInWalkIn, callNext } = await import("@/server/services/queue");
+  await checkInWalkIn(ctx.asReceptionist, { patientId, doctorId: ctx.doctor.id });
+  const res = await callNext(ctx.asDoctor, { doctorId: ctx.doctor.id });
+  return res.appointmentId;
+}
+
+/** Runs startVisit and completes the consultation with a diagnosis. */
+export async function completedVisit(ctx: Awaited<ReturnType<typeof makeClinic>>, patientId: string) {
+  const { completeConsultation } = await import("@/server/services/consultations");
+  const appointmentId = await startVisit(ctx, patientId);
+  await completeConsultation(ctx.asDoctor, { appointmentId, diagnosis: "Viral fever" });
+  return appointmentId;
 }

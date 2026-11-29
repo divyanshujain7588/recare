@@ -98,6 +98,7 @@ export async function getPatientForStaff(actor: ActorContext, patientId: string)
           startsAt: true,
           endsAt: true,
           type: true,
+          onlineMode: true,
           status: true,
           source: true,
           reason: true,

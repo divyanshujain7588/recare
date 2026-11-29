@@ -23,8 +23,9 @@ export function overlaps(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date): bo
 
 /** Statuses that occupy a doctor's slot. */
 export const ACTIVE_APPOINTMENT_STATUSES: AppointmentStatus[] = [
-  "SCHEDULED",
+  "BOOKED",
   "CHECKED_IN",
+  "WAITING",
   "IN_CONSULTATION",
   "COMPLETED",
 ];
@@ -54,9 +55,47 @@ export function appointmentStatusForQueue(status: QueueStatus): AppointmentStatu
       return "IN_CONSULTATION";
     case "COMPLETED":
       return "COMPLETED";
+    case "WAITING":
+      return "WAITING";
     case "CANCELLED":
-      return "SCHEDULED";
+      return "BOOKED"; // removed from the queue: the booking stands, the patient can be checked in again
     default:
-      return "CHECKED_IN";
+      return "CHECKED_IN"; // SKIPPED: arrived but not currently in line
   }
+}
+
+export type DaySchedule = {
+  dayOfWeek: number;
+  working: boolean;
+  startTime: string;
+  endTime: string;
+  breakStart: string | null;
+  breakEnd: string | null;
+};
+
+/** Converts one day's working hours and optional break into availability windows. */
+export function windowsForDay(d: Pick<DaySchedule, "startTime" | "endTime" | "breakStart" | "breakEnd">): TimeWindow[] {
+  if (d.breakStart && d.breakEnd && d.breakStart > d.startTime && d.breakEnd < d.endTime && d.breakStart < d.breakEnd) {
+    return [
+      { startTime: d.startTime, endTime: d.breakStart },
+      { startTime: d.breakEnd, endTime: d.endTime },
+    ];
+  }
+  return [{ startTime: d.startTime, endTime: d.endTime }];
+}
+
+/** Reverse of windowsForDay: the first gap between windows is the break. */
+export function dayFromWindows(dayOfWeek: number, windows: TimeWindow[]): DaySchedule {
+  const sorted = [...windows].sort((a, b) => a.startTime.localeCompare(b.startTime));
+  if (sorted.length === 0) {
+    return { dayOfWeek, working: false, startTime: "10:00", endTime: "18:00", breakStart: null, breakEnd: null };
+  }
+  return {
+    dayOfWeek,
+    working: true,
+    startTime: sorted[0]!.startTime,
+    endTime: sorted[sorted.length - 1]!.endTime,
+    breakStart: sorted.length > 1 ? sorted[0]!.endTime : null,
+    breakEnd: sorted.length > 1 ? sorted[1]!.startTime : null,
+  };
 }

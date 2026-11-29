@@ -16,6 +16,9 @@ import {
   Settings,
   Users,
   CalendarClock,
+  CalendarCheck2,
+  Receipt,
+  Stethoscope,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -43,6 +46,9 @@ const ICONS = {
   prescriptions: Pill,
   availability: CalendarClock,
   records: ClipboardList,
+  billing: Receipt,
+  followups: CalendarCheck2,
+  consult: Stethoscope,
 } satisfies Record<string, LucideIcon>;
 
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; badge?: string };

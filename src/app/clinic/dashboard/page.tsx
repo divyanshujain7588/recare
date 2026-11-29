@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarCheck, CalendarDays, CheckCircle2, Clock, IndianRupee, ListOrdered, UserPlus, Users } from "lucide-react";
+import { CalendarCheck, CalendarCheck2, CalendarDays, CheckCircle2, Clock, FilePlus2, IndianRupee, ListOrdered, UserPlus, Users, Wallet } from "lucide-react";
+import { AutoRefresh } from "@/components/shared/auto-refresh";
 import { requirePageAccess } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { getClinicDashboard } from "@/server/services/dashboard";
@@ -26,11 +27,13 @@ export default async function ClinicDashboardPage() {
     { href: "/clinic/patients?new=1", label: "Register patient", icon: UserPlus, show: can(actor.role, "patient.create") },
     { href: "/clinic/appointments?new=1", label: "Book appointment", icon: CalendarCheck, show: can(actor.role, "appointment.manage") },
     { href: "/clinic/queue", label: "Check in patient", icon: ListOrdered, show: can(actor.role, "queue.manage") },
-    { href: "/clinic/appointments?view=calendar", label: "Open calendar", icon: CalendarDays, show: true },
+    { href: "/clinic/billing", label: `Bill visits (${stats.readyToBill})`, icon: FilePlus2, show: can(actor.role, "billing.manage") },
+    { href: "/clinic/follow-ups", label: `Follow-ups due (${stats.followUpsDue})`, icon: CalendarCheck2, show: can(actor.role, "followUp.view") },
   ].filter((a) => a.show);
 
   return (
     <>
+      <AutoRefresh intervalMs={15_000} />
       <PageHeader title={`Good day, ${firstName}`} description={`Here is what is happening today, ${formatDateKey(data.today)}.`} />
 
       <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-5">
@@ -45,6 +48,15 @@ export default async function ClinicDashboardPage() {
           icon={IndianRupee}
         />
       </div>
+
+      {data.revenue ? (
+        <div className="mt-3 grid grid-cols-2 gap-3 md:mt-4 md:gap-4 lg:grid-cols-4">
+          <StatCard label="Collected today" value={formatPaise(data.revenue.collectedToday)} hint="Whole clinic, admin only" icon={Wallet} />
+          <StatCard label="Collected this month" value={formatPaise(data.revenue.collectedMonth)} hint={`Billed ${formatPaise(data.revenue.billedMonth)}`} icon={IndianRupee} />
+          <StatCard label="Ready to bill" value={stats.readyToBill} hint="Completed, no invoice yet" icon={FilePlus2} />
+          <StatCard label="Follow-ups this week" value={stats.followUpsDue} hint="Not booked yet" icon={CalendarCheck2} />
+        </div>
+      ) : null}
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
         <Card className="gap-0 py-0 xl:col-span-2">

@@ -7,6 +7,8 @@ const NAV: NavItem[] = [
   { href: "/clinic/patients", label: "Patients", icon: "patients" },
   { href: "/clinic/appointments", label: "Appointments", icon: "appointments" },
   { href: "/clinic/queue", label: "Queue", icon: "queue" },
+  { href: "/clinic/billing", label: "Billing", icon: "billing" },
+  { href: "/clinic/follow-ups", label: "Follow-ups", icon: "followups" },
   { href: "/clinic/settings", label: "Settings", icon: "settings" },
 ];
 

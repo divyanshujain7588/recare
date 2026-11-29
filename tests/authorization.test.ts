@@ -113,7 +113,7 @@ describe("clinic data isolation", () => {
   it("limits doctors to their own appointments", async () => {
     const p = await makePatient(a.clinic.id);
     const date = addDays(toDateKey(), 1);
-    await createAppointment(a.asReceptionist, { patientId: p.id, doctorId: a.doctor.id, date, time: "10:00", type: "ONLINE" });
+    await createAppointment(a.asReceptionist, { patientId: p.id, doctorId: a.doctor.id, date, time: "10:00", type: "ONLINE", onlineMode: "VIDEO" });
     const other = await db.user.create({ data: { clinicId: a.clinic.id, role: "DOCTOR", name: "Dr. Other", email: `o-${Date.now()}@test.local`, passwordHash: "x" } });
     const otherProfile = await db.doctorProfile.create({ data: { userId: other.id, clinicId: a.clinic.id, specialization: "ENT" } });
     const own = await listAppointments(a.asDoctor, { from: date, to: date });

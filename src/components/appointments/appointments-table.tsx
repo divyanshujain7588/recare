@@ -10,12 +10,14 @@ export function AppointmentsTable({
   showDate = false,
   showDoctor = true,
   linkPatients = true,
+  patientHrefBase = "/clinic/patients",
   renderActions,
 }: {
   rows: AppointmentListItem[];
   showDate?: boolean;
   showDoctor?: boolean;
   linkPatients?: boolean;
+  patientHrefBase?: string;
   renderActions?: (row: AppointmentListItem) => React.ReactNode;
 }) {
   return (
@@ -40,7 +42,7 @@ export function AppointmentsTable({
             </TableCell>
             <TableCell className="min-w-40">
               {linkPatients ? (
-                <Link href={`/clinic/patients/${a.patient.id}`} className="font-medium hover:text-primary hover:underline">
+                <Link href={`${patientHrefBase}/${a.patient.id}`} className="font-medium hover:text-primary hover:underline">
                   {a.patient.fullName}
                 </Link>
               ) : (
@@ -58,7 +60,7 @@ export function AppointmentsTable({
               </TableCell>
             ) : null}
             <TableCell className="hidden sm:table-cell">
-              <AppointmentTypeLabel type={a.type} />
+              <AppointmentTypeLabel type={a.type} mode={a.onlineMode} />
             </TableCell>
             <TableCell>
               <AppointmentStatusBadge status={a.status} />

@@ -20,9 +20,17 @@ export const PERMISSIONS = {
 
   "queue.view": ["CLINIC_ADMIN", "RECEPTIONIST", "DOCTOR"],
   "queue.manage": ["CLINIC_ADMIN", "RECEPTIONIST"],
+  // Doctors run their own queue: call next, start and complete consultations.
+  "queue.doctor": ["DOCTOR"],
+
+  "availability.manage": ["CLINIC_ADMIN", "DOCTOR"], // doctors: own schedule only
 
   "billing.view": ["CLINIC_ADMIN", "RECEPTIONIST"],
+  "billing.manage": ["CLINIC_ADMIN", "RECEPTIONIST"],
+  "payment.reverse": ["CLINIC_ADMIN"],
   "revenue.clinic.view": ["CLINIC_ADMIN"],
+  "revenue.own.view": ["DOCTOR"],
+  "followUp.view": ["CLINIC_ADMIN", "RECEPTIONIST"],
 
   "settings.view": ["CLINIC_ADMIN", "RECEPTIONIST"],
   "settings.manage": ["CLINIC_ADMIN"],
@@ -48,9 +56,14 @@ export const PERMISSION_LABELS: { permission: Permission; label: string }[] = [
   { permission: "patient.create", label: "Register patients" },
   { permission: "patient.update", label: "Edit patient basic details" },
   { permission: "medical.view", label: "View diagnosis, notes and prescriptions" },
+  { permission: "medical.write", label: "Record consultations and issue prescriptions" },
   { permission: "appointment.manage", label: "Book, reschedule and cancel appointments" },
   { permission: "queue.manage", label: "Check in patients and manage the queue" },
-  { permission: "billing.view", label: "View bills and payments" },
+  { permission: "queue.doctor", label: "Call next patient and run consultations" },
+  { permission: "availability.manage", label: "Set doctor availability and leave" },
+  { permission: "billing.manage", label: "Create invoices and record payments" },
+  { permission: "payment.reverse", label: "Reverse a recorded payment" },
+  { permission: "revenue.own.view", label: "View own consultation revenue" },
   { permission: "revenue.clinic.view", label: "View whole-clinic revenue" },
   { permission: "settings.manage", label: "Edit clinic profile" },
   { permission: "staff.manage", label: "Add or deactivate staff" },

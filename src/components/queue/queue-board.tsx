@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   BellRing,
-  CheckCircle2,
   Loader2,
   LogIn,
   MoreHorizontal,
@@ -42,6 +41,7 @@ type PendingCheckIn = {
   id: string;
   startsAt: Date;
   type: "IN_PERSON" | "ONLINE";
+  onlineMode: "AUDIO" | "VIDEO" | "CHAT" | null;
   patient: { id: string; patientCode: string; fullName: string };
   doctor: { id: string; user: { name: string } };
 };
@@ -91,7 +91,7 @@ export function QueueBoard({
     const t = setInterval(() => {
       setNow(Date.now());
       router.refresh();
-    }, 30_000);
+    }, 10_000);
     return () => clearInterval(t);
   }, [router]);
 
@@ -191,11 +191,15 @@ export function QueueBoard({
                   </>
                 )}
               </div>
+              {canManage && current ? (
+                <p className="text-xs text-muted-foreground">The doctor completes the consultation from the Doctor Panel.</p>
+              ) : null}
               {canManage ? (
                 <div className="flex gap-2">
                   <Button
                     className="flex-1"
-                    disabled={!waitingCount || busy !== null}
+                    disabled={!waitingCount || !!current || busy !== null}
+                    title={current ? "The doctor completes the current consultation first" : undefined}
                     onClick={() =>
                       run(`${d.id}:next`, () => callNextAction({ doctorId: d.id }), (res: { data: { tokenNumber: number } }) => `Token ${res.data.tokenNumber} called`)
                     }
@@ -203,12 +207,7 @@ export function QueueBoard({
                     {busy === `${d.id}:next` ? <Loader2 className="animate-spin" /> : <BellRing />}
                     Call next
                   </Button>
-                  {current ? (
-                    <Button variant="outline" disabled={busy !== null} onClick={() => act(current, "complete")}>
-                      {busy === `${current.id}:complete` ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
-                      Complete
-                    </Button>
-                  ) : null}
+
                 </div>
               ) : null}
             </Card>
@@ -220,7 +219,7 @@ export function QueueBoard({
         <Card className="gap-0 py-0 xl:col-span-2">
           <CardHeader className="border-b py-4">
             <CardTitle>Waiting list</CardTitle>
-            <CardDescription>In token order. Wait time updates every 30 seconds.</CardDescription>
+            <CardDescription>In token order. Syncs with the Doctor Panel every 10 seconds.</CardDescription>
           </CardHeader>
           <CardContent className="px-0">
             {waiting.length || skipped.length ? (
@@ -324,7 +323,7 @@ export function QueueBoard({
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium">{a.patient.fullName}</p>
                         <p className="truncate text-xs text-muted-foreground">
-                          {a.doctor.user.name} · <AppointmentTypeLabel type={a.type} />
+                          {a.doctor.user.name} · <AppointmentTypeLabel type={a.type} mode={a.onlineMode} />
                         </p>
                       </div>
                       {canManage ? (

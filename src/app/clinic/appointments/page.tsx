@@ -5,12 +5,13 @@ import { can } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
 import { addDays, isValidDateKey, startOfWeek, toDateKey } from "@/lib/time";
 import { listAppointments, listDoctors } from "@/server/services/appointments";
+import { getScheduleOverview } from "@/server/services/availability";
 import { PageHeader } from "@/components/shared/page-header";
 import { AppointmentsWorkspace } from "@/components/appointments/appointments-workspace";
 
 export const metadata: Metadata = { title: "Appointments" };
 
-const STATUSES: AppointmentStatus[] = ["SCHEDULED", "CHECKED_IN", "IN_CONSULTATION", "COMPLETED", "CANCELLED", "NO_SHOW"];
+const STATUSES: AppointmentStatus[] = ["BOOKED", "CHECKED_IN", "WAITING", "IN_CONSULTATION", "COMPLETED", "CANCELLED", "NO_SHOW"];
 const str = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
 
 export default async function AppointmentsPage({ searchParams }: PageProps<"/clinic/appointments">) {
@@ -34,6 +35,11 @@ export default async function AppointmentsPage({ searchParams }: PageProps<"/cli
     doctorId: doctorId ?? undefined,
     status: status ?? undefined,
   });
+
+  // When one doctor is selected, show their working hours, breaks and leave on the calendar.
+  const schedule = doctorId
+    ? (await getScheduleOverview(actor, { from: view === "calendar" ? weekStart : date, days: view === "calendar" ? 7 : 1, doctorIds: [doctorId] }))[doctorId] ?? null
+    : null;
 
   // Optional preselected patient (from the patient profile "Book appointment" button), scoped to this clinic.
   const patientId = str(sp.patientId);
@@ -66,6 +72,7 @@ export default async function AppointmentsPage({ searchParams }: PageProps<"/cli
         canCheckIn={can(actor.role, "queue.manage")}
         openNew={str(sp.new) === "1"}
         initialPatient={initialPatient}
+        schedule={schedule}
       />
     </>
   );

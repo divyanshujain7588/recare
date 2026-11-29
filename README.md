@@ -1,7 +1,12 @@
-# ClinicDesk: Clinic Management System (Phase 1 MVP)
+# ClinicDesk: Clinic Management System
 
-A clinic management web app for Indian clinics. Phase 1 covers the **Clinic Panel** (Clinic Admin and Receptionist) and the **Doctor Panel foundation**.
+A clinic management web app for Indian clinics. It covers the full visit journey shared by the **Clinic Panel**
+(Clinic Admin and Receptionist) and the **Doctor Panel**:
+
+> Register patient → book appointment → check in → doctor calls the patient → consultation → prescription → bill → payment
+
 Product plan: https://divyanshujain7588.github.io/clinic-management-product-plan/
+Status: Phase 1 and Phase 2 complete. See [PROJECT_STATUS.md](./PROJECT_STATUS.md).
 
 ## Tech stack
 
@@ -9,6 +14,7 @@ Product plan: https://divyanshujain7588.github.io/clinic-management-product-plan
 - Tailwind CSS v4, shadcn/ui (Radix), Lucide icons, Recharts
 - Prisma 6 ORM with SQLite
 - Zod 4 validation (server-side on every mutation)
+- pdf-lib for prescription and invoice PDFs (pure JS, no native build)
 - Custom session auth: scrypt password hashing, random session tokens stored hashed in the DB, `httpOnly` cookie
 - Vitest for unit and integration tests
 
@@ -30,16 +36,27 @@ npm run dev                 # http://localhost:3000
 
 All demo users share the password **`Clinic@123`**. All data is fictional.
 
-| Role | Email | Lands on |
+| Role | Email | What to try |
 |---|---|---|
-| Clinic Admin | `admin@sanjeevani.test` | Clinic Panel (full access) |
-| Receptionist | `reception@sanjeevani.test` | Clinic Panel (no staff or settings changes) |
-| Doctor | `dr.arjun@sanjeevani.test` | Doctor Panel (General Physician, Mon–Sat) |
-| Doctor | `dr.kavya@sanjeevani.test` | Doctor Panel (Pediatrician, Mon–Fri) |
-| Doctor | `dr.rohan@sanjeevani.test` | Doctor Panel (Dermatologist, Tue/Thu/Sat/Sun) |
+| Clinic Admin | `admin@sanjeevani.test` | Clinic revenue, payment reversal, staff and settings |
+| Receptionist | `reception@sanjeevani.test` | Register, book, check in, queue, billing, follow-ups |
+| Doctor | `dr.arjun@sanjeevani.test` | General Physician, Mon–Sat, 10:00–13:00 and 17:00–20:00 (break in between) |
+| Doctor | `dr.kavya@sanjeevani.test` | Pediatrician, Mon–Fri; has a leave day in the coming week |
+| Doctor | `dr.rohan@sanjeevani.test` | Dermatologist, Tue/Thu/Sat/Sun |
 | Clinic Admin, second clinic | `admin@arogya.test` | A separate clinic, used to show data isolation |
 
 The seed creates dates relative to the day you run it. Run `npm run db:seed` again any time to reset the demo data to "today".
+Each doctor who works today has completed visits, one patient in consultation and a few waiting, so the queue is live at any hour.
+
+### Try the full journey (two browser windows)
+
+1. Window A: sign in as **reception**. Patients → *Register patient*, then *Book appointment* (or Queue → *Walk-in check-in*).
+2. Queue → *Check in*. The patient gets a token and status **Waiting**.
+3. Window B (private window): sign in as the **doctor**. The dashboard and Live queue update within 10 seconds.
+   *Call next patient* opens the consultation screen.
+4. Record vitals and diagnosis, add medicines, *Issue prescription*, then *Complete consultation*. Download the prescription PDF.
+5. Window A: Billing → *Ready to bill* → *Bill*. Add line items or a discount, create the invoice, *Record payment* (cash/UPI/card).
+6. Both dashboards show the completed visit and the revenue. If a follow-up date was set, it appears under **Follow-ups** for booking.
 
 ## Scripts
 
@@ -55,58 +72,76 @@ The seed creates dates relative to the day you run it. Run `npm run db:seed` aga
 | `npm run db:seed` | Wipe and re-seed demo data |
 | `npm run db:studio` | Prisma Studio |
 
+## Visit lifecycle
+
+```
+BOOKED ──check in──▶ CHECKED_IN ─▶ WAITING ──call next / start──▶ IN_CONSULTATION ──complete──▶ COMPLETED
+   │                                   ▲  │ skip                                                    
+   ├──▶ CANCELLED                      └──┘ (back to CHECKED_IN until re-queued)                  
+   └──▶ NO_SHOW (booked time passed, never arrived)
+```
+
+- Check-in issues a daily per-doctor token and puts the patient in the doctor's queue (**WAITING**) in one transaction.
+- Only the doctor completes a consultation. Completion closes the consultation, appointment and queue entry together.
+- Online appointments (audio, video or chat) skip the physical queue: the doctor starts them from the Live queue.
+
 ## Project structure
 
 ```
 prisma/
-  schema.prisma          data model (16 domain models + Session)
-  migrations/            SQL migrations
+  schema.prisma          data model
+  migrations/            SQL migrations (Phase 2 includes data steps for existing rows)
   seed.ts                fictional demo data
 src/
   app/                   routes (UI only)
-    login/               sign-in
-    clinic/              Clinic Panel: dashboard, patients, appointments, queue, settings
-    doctor/              Doctor Panel: dashboard + Phase 2 placeholders
-  components/
-    ui/                  shadcn/ui primitives
-    layout/              app shell, collapsible sidebar
-    shared/              page header, stat card, badges, empty state, skeletons, form field
-    patients/ appointments/ queue/ settings/ dashboard/   feature components
+    login/
+    clinic/              dashboard, patients, appointments, queue, billing, follow-ups, settings
+    doctor/              dashboard, live queue, appointments, consultations/[id], patients, prescriptions, availability
+    api/prescriptions/[id]/pdf, api/invoices/[id]/pdf   PDF downloads (role-checked)
+  components/            ui/ (shadcn), layout/, shared/, and one folder per feature
   lib/
     auth/                password hashing, sessions, permission matrix
     validation/          Zod schemas
-    scheduling.ts        slot generation, overlap, queue state machine (pure)
+    scheduling.ts        slots, breaks, overlap, queue state machine (pure)
+    billing.ts           invoice arithmetic in paise (pure)
     time.ts              IST date helpers
   server/
     services/            business logic + database access (framework-free, tested)
     actions/             server actions: auth check -> service -> revalidate
+    pdf/                 PDF layout and documents
   proxy.ts               redirects signed-out users to /login (optimistic only)
 tests/                   Vitest unit + integration tests
 ```
 
-Layering: **UI** (`app/`, `components/`) calls **server actions** (`server/actions`), which authenticate the user and call
-**services** (`server/services`). Services validate input with Zod, re-check permissions, scope every query to the user's clinic,
-and write audit logs. Services never import Next.js, so they are tested directly against a SQLite test database.
+Layering: **UI** calls **server actions**, which authenticate the user and call **services**. Services validate input with Zod,
+re-check permissions, scope every query to the user's clinic, use transactions for related writes, and write audit logs.
 
-## Security model
+## Security and privacy model
 
 - **Authentication:** scrypt (N=2^15) password hashes; 256-bit random session tokens; only the SHA-256 of the token is stored.
-  Cookie is `httpOnly`, `SameSite=Lax`, `Secure` in production, 12-hour expiry (`SESSION_TTL_HOURS`). Deactivating a user deletes their sessions.
-- **Authorization:** one permission matrix (`src/lib/auth/permissions.ts`). Checked in every layout/page, every server action,
-  and again inside every service. The UI only hides controls; it never enforces access.
-- **Clinic isolation:** every query filters by the signed-in user's `clinicId`. Records from another clinic return "not found".
-- **Medical privacy:** Clinic Panel queries use an explicit non-medical `select` (`PATIENT_BASIC_SELECT`). Diagnosis, notes and
-  prescriptions are never loaded for admin or receptionist. A test asserts this.
-- **Double booking:** checked in a transaction, and guaranteed by a unique `slotKey` column (doctor + start time) that is cleared on cancel.
-- **Audit log:** logins, patient changes, bookings, check-ins, queue changes, settings and staff changes.
+  Cookie is `httpOnly`, `SameSite=Lax`, `Secure` in production, 12-hour expiry (`SESSION_TTL_HOURS`).
+- **Authorization:** one permission matrix (`src/lib/auth/permissions.ts`), checked in every page, server action, route handler
+  and again inside every service. The UI only hides controls.
+- **Clinic isolation:** every query filters by the signed-in user's `clinicId`. Another clinic's records return "not found".
+- **Medical data is doctor-only.** Diagnosis, notes, vitals, medical history and prescriptions are never selected for admin or
+  reception (including the follow-up list and invoices). A doctor can open a patient's record only if that patient has an
+  appointment with them, and can write only to their own consultations. Prescription PDFs return 403 to staff.
+- **Prescriptions are immutable once issued.** Corrections create a new version; the previous one becomes *Superseded*.
+- **Billing:** one invoice per visit (unique constraint), payments cannot exceed the balance, only the Clinic Admin can reverse
+  a payment (kept in history as *Reversed*). Doctors see only their own revenue; the admin sees the whole clinic.
+- **Double booking** is checked in the booking transaction and guaranteed by a unique `slotKey` (doctor + start time).
+  Slots respect working hours, breaks and leave days.
+- **Audit log:** logins, patient changes, bookings, check-ins, queue changes, consultation views and edits, medical-history
+  edits, prescription issue/PDF downloads, invoices, payments and reversals, settings and staff changes.
+- **No automated medical advice:** the app never suggests diagnoses or treatment.
 
 ## Notes
 
-- Times are stored in UTC and shown in IST (`Asia/Kolkata`, fixed +05:30).
-- Money is stored in paise (integers).
-- WhatsApp is **not** connected. Booking, reschedule and cancel create `Notification` rows (`PENDING` with consent, `SKIPPED` without)
-  ready for a Phase 2 sender.
-- Next.js Cache Components is turned off: every screen is per-user and session-gated, so pages render per request.
-- SQLite is fine for a single-clinic pilot. For multi-clinic production, switch the Prisma datasource to PostgreSQL.
-
-See [PROJECT_STATUS.md](./PROJECT_STATUS.md) for what is done and what is next.
+- Times are stored in UTC and shown in IST (`Asia/Kolkata`, fixed +05:30). Money is stored in paise (integers).
+- **WhatsApp is not connected.** Confirmations, prescriptions, bills and follow-up messages are written to the `Notification`
+  table (`PENDING` with consent, `SKIPPED` without), with no medical content in the message body, ready for a future sender.
+- **Online consultations** use manually supplied meeting links (any tool). ClinicDesk does not host calls; this is labelled in the UI.
+- **No payment gateway.** Staff record cash, UPI or card payments received at the desk.
+- Panels stay in sync by polling (re-rendering the page every 10–15 seconds while the tab is visible). No WebSockets.
+- Next.js Cache Components is off: every screen is per-user and session-gated, so pages render per request.
+- SQLite suits a single-clinic pilot. For multi-clinic production, switch the Prisma datasource to PostgreSQL.

@@ -1,5 +1,5 @@
-import type { AppointmentStatus, AppointmentType, InvoiceStatus, QueueStatus } from "@prisma/client";
-import { Video, Building2 } from "lucide-react";
+import type { AppointmentStatus, AppointmentType, InvoiceStatus, OnlineMode, QueueStatus } from "@prisma/client";
+import { Building2, MessageSquare, Phone, Video } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type Tone = "blue" | "green" | "amber" | "red" | "slate" | "violet";
@@ -28,8 +28,9 @@ export function Pill({ tone, children, className }: { tone: Tone; children: Reac
 }
 
 const APPOINTMENT: Record<AppointmentStatus, { label: string; tone: Tone }> = {
-  SCHEDULED: { label: "Scheduled", tone: "blue" },
-  CHECKED_IN: { label: "Checked in", tone: "amber" },
+  BOOKED: { label: "Booked", tone: "blue" },
+  CHECKED_IN: { label: "Checked in", tone: "slate" },
+  WAITING: { label: "Waiting", tone: "amber" },
   IN_CONSULTATION: { label: "With doctor", tone: "violet" },
   COMPLETED: { label: "Completed", tone: "green" },
   CANCELLED: { label: "Cancelled", tone: "slate" },
@@ -67,10 +68,14 @@ export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {
   return <Pill tone={s.tone}>{s.label}</Pill>;
 }
 
-export function AppointmentTypeLabel({ type }: { type: AppointmentType }) {
+const ONLINE_MODE_LABEL: Record<OnlineMode, string> = { AUDIO: "Audio", VIDEO: "Video", CHAT: "Chat" };
+const ONLINE_MODE_ICON = { AUDIO: Phone, VIDEO: Video, CHAT: MessageSquare } as const;
+
+export function AppointmentTypeLabel({ type, mode }: { type: AppointmentType; mode?: OnlineMode | null }) {
+  const Icon = mode ? ONLINE_MODE_ICON[mode] : Video;
   return type === "ONLINE" ? (
     <span className="inline-flex items-center gap-1 text-xs text-violet-700">
-      <Video className="size-3.5" /> Online
+      <Icon className="size-3.5" /> Online{mode ? ` · ${ONLINE_MODE_LABEL[mode]}` : ""}
     </span>
   ) : (
     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">

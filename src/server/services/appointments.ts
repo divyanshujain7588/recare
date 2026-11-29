@@ -1,24 +1,17 @@
 import type { AppointmentStatus, NotificationType, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { AppError, conflict, isUniqueViolation, notFound } from "@/lib/errors";
-import {
-  ACTIVE_APPOINTMENT_STATUSES,
-  generateSlotTimes,
-  slotKeyFor,
-} from "@/lib/scheduling";
-import {
-  clinicDateTime,
-  dayOfWeek,
-  dayRange,
-  formatDateTime,
-  toDateKey,
-} from "@/lib/time";
+import { AppError, conflict, forbidden, isUniqueViolation, notFound } from "@/lib/errors";
+import { ACTIVE_APPOINTMENT_STATUSES, generateSlotTimes, slotKeyFor } from "@/lib/scheduling";
+import { clinicDateTime, dayRange, formatDateTime, toDateKey } from "@/lib/time";
 import {
   appointmentCancelSchema,
   appointmentCreateSchema,
+  appointmentIdSchema,
   appointmentRescheduleSchema,
+  meetingLinkSchema,
   slotQuerySchema,
 } from "@/lib/validation/schemas";
+import { isOnLeave, windowsOn } from "./availability";
 import { assertCan, audit, type ActorContext } from "./context";
 
 type Tx = Prisma.TransactionClient;
@@ -31,9 +24,13 @@ export const APPOINTMENT_LIST_SELECT = {
   status: true,
   source: true,
   reason: true,
+  onlineMode: true,
+  meetingLink: true,
+  followUpOfId: true,
   patient: { select: { id: true, patientCode: true, fullName: true, mobile: true } },
   doctor: { select: { id: true, specialization: true, user: { select: { name: true } } } },
   queueEntry: { select: { tokenNumber: true, status: true } },
+  invoice: { select: { id: true, status: true } },
 } satisfies Prisma.AppointmentSelect;
 
 export type AppointmentListItem = Prisma.AppointmentGetPayload<{ select: typeof APPOINTMENT_LIST_SELECT }>;
@@ -74,30 +71,23 @@ export async function listAppointments(
 async function loadDoctor(clinicId: string, doctorId: string, client: Tx | typeof db = db) {
   const doctor = await client.doctorProfile.findFirst({
     where: { id: doctorId, clinicId, user: { isActive: true } },
-    select: {
-      id: true,
-      slotDurationMinutes: true,
-      user: { select: { name: true } },
-      availability: { where: { isActive: true }, select: { dayOfWeek: true, startTime: true, endTime: true } },
-    },
+    select: { id: true, slotDurationMinutes: true, isAvailableOnline: true, user: { select: { name: true } } },
   });
   if (!doctor) throw notFound("Doctor");
   return doctor;
 }
 
 export type Slot = { time: string; available: boolean; reason?: "booked" | "past" };
+export type SlotResult = { slots: Slot[]; onLeave: boolean };
 
-/** Slots for one doctor on one day, with booked and past slots marked unavailable. */
-export async function getAvailableSlots(actor: ActorContext, raw: unknown): Promise<Slot[]> {
+/** Slots for one doctor on one day (respects working hours, breaks and leave); booked and past slots are marked. */
+export async function getAvailableSlots(actor: ActorContext, raw: unknown): Promise<SlotResult> {
   assertCan(actor, "appointment.view");
   const q = slotQuerySchema.parse(raw);
   const doctor = await loadDoctor(actor.clinicId, q.doctorId);
-  const dow = dayOfWeek(q.date);
-  const times = generateSlotTimes(
-    doctor.availability.filter((a) => a.dayOfWeek === dow),
-    doctor.slotDurationMinutes,
-  );
-  if (times.length === 0) return [];
+  if (await isOnLeave(db, doctor.id, q.date)) return { slots: [], onLeave: true };
+  const times = generateSlotTimes(await windowsOn(db, doctor.id, q.date), doctor.slotDurationMinutes);
+  if (times.length === 0) return { slots: [], onLeave: false };
 
   const { start, end } = dayRange(q.date);
   const booked = await db.appointment.findMany({
@@ -111,13 +101,14 @@ export async function getAvailableSlots(actor: ActorContext, raw: unknown): Prom
     select: { startsAt: true, endsAt: true },
   });
   const now = new Date();
-  return times.map((time) => {
+  const slots: Slot[] = times.map((time) => {
     const s = clinicDateTime(q.date, time);
     const e = new Date(s.getTime() + doctor.slotDurationMinutes * 60_000);
     if (s <= now) return { time, available: false, reason: "past" };
     if (booked.some((b) => b.startsAt < e && s < b.endsAt)) return { time, available: false, reason: "booked" };
     return { time, available: true };
   });
+  return { slots, onLeave: false };
 }
 
 /**
@@ -130,11 +121,10 @@ async function validateBooking(
   args: { doctorId: string; patientId: string; date: string; time: string; excludeAppointmentId?: string },
 ) {
   const doctor = await loadDoctor(actor.clinicId, args.doctorId, tx);
-  const dow = dayOfWeek(args.date);
-  const validTimes = generateSlotTimes(
-    doctor.availability.filter((a) => a.dayOfWeek === dow),
-    doctor.slotDurationMinutes,
-  );
+  if (await isOnLeave(tx, doctor.id, args.date)) {
+    throw new AppError("VALIDATION", `${doctor.user.name} is on leave on this day.`, { date: "Choose another date" });
+  }
+  const validTimes = generateSlotTimes(await windowsOn(tx, doctor.id, args.date), doctor.slotDurationMinutes);
   if (!validTimes.includes(args.time)) {
     throw new AppError("VALIDATION", `${doctor.user.name} is not available at this time.`, {
       time: "Choose one of the available slots",
@@ -147,43 +137,22 @@ async function validateBooking(
   }
 
   const exclude = args.excludeAppointmentId ? { id: { not: args.excludeAppointmentId } } : {};
-  const doctorClash = await tx.appointment.findFirst({
-    where: {
-      doctorId: doctor.id,
-      status: { in: ACTIVE_APPOINTMENT_STATUSES },
-      startsAt: { lt: endsAt },
-      endsAt: { gt: startsAt },
-      ...exclude,
-    },
-    select: { id: true },
-  });
+  const overlap = { status: { in: ACTIVE_APPOINTMENT_STATUSES }, startsAt: { lt: endsAt }, endsAt: { gt: startsAt }, ...exclude };
+  const doctorClash = await tx.appointment.findFirst({ where: { doctorId: doctor.id, ...overlap }, select: { id: true } });
   if (doctorClash) throw conflict("This slot has just been booked. Please choose another slot.");
-
-  const patientClash = await tx.appointment.findFirst({
-    where: {
-      patientId: args.patientId,
-      status: { in: ACTIVE_APPOINTMENT_STATUSES },
-      startsAt: { lt: endsAt },
-      endsAt: { gt: startsAt },
-      ...exclude,
-    },
-    select: { id: true },
-  });
+  const patientClash = await tx.appointment.findFirst({ where: { patientId: args.patientId, ...overlap }, select: { id: true } });
   if (patientClash) throw conflict("This patient already has another appointment at this time.");
 
   return { doctor, startsAt, endsAt };
 }
 
-async function notifyPatient(
+export async function notifyPatient(
   tx: Tx,
   actor: ActorContext,
   args: { patientId: string; appointmentId: string; type: NotificationType; title: string; body: string },
 ) {
-  const patient = await tx.patient.findUniqueOrThrow({
-    where: { id: args.patientId },
-    select: { whatsappConsent: true },
-  });
-  // Phase 1: no real WhatsApp API. Messages are queued (or skipped without consent) for Phase 2.
+  const patient = await tx.patient.findUniqueOrThrow({ where: { id: args.patientId }, select: { whatsappConsent: true } });
+  // No real WhatsApp API yet. Messages are queued (or skipped without consent) for a future sender.
   await tx.notification.create({
     data: {
       clinicId: actor.clinicId,
@@ -203,6 +172,8 @@ function rethrowSlotRace(err: unknown): never {
   throw err;
 }
 
+const MODE_LABEL = { AUDIO: "audio", VIDEO: "video", CHAT: "chat" } as const;
+
 export async function createAppointment(actor: ActorContext, raw: unknown) {
   assertCan(actor, "appointment.manage");
   const input = appointmentCreateSchema.parse(raw);
@@ -211,10 +182,21 @@ export async function createAppointment(actor: ActorContext, raw: unknown) {
     select: { id: true, fullName: true },
   });
   if (!patient) throw notFound("Patient");
+  if (input.followUpOfId) {
+    const original = await db.appointment.findFirst({
+      where: { id: input.followUpOfId, clinicId: actor.clinicId, patientId: patient.id, status: "COMPLETED" },
+      select: { id: true },
+    });
+    if (!original) throw notFound("Original visit");
+  }
 
   try {
     return await db.$transaction(async (tx) => {
       const { doctor, startsAt, endsAt } = await validateBooking(tx, actor, input);
+      if (input.type === "ONLINE" && !doctor.isAvailableOnline) {
+        throw new AppError("VALIDATION", `${doctor.user.name} does not take online consultations.`, { type: "Choose in-person" });
+      }
+      const online = input.type === "ONLINE";
       const appt = await tx.appointment.create({
         data: {
           clinicId: actor.clinicId,
@@ -223,23 +205,28 @@ export async function createAppointment(actor: ActorContext, raw: unknown) {
           startsAt,
           endsAt,
           type: input.type,
+          onlineMode: online ? input.onlineMode : null,
+          meetingLink: online ? (input.meetingLink ?? null) : null,
           reason: input.reason ?? null,
+          followUpOfId: input.followUpOfId ?? null,
           source: "CLINIC",
           slotKey: slotKeyFor(doctor.id, startsAt),
           createdById: actor.userId,
         },
         select: { id: true, startsAt: true },
       });
+      const kind = online ? `online ${MODE_LABEL[input.onlineMode!]}` : "clinic";
       await notifyPatient(tx, actor, {
         patientId: patient.id,
         appointmentId: appt.id,
-        type: "APPOINTMENT_CONFIRMATION",
-        title: "Appointment confirmed",
-        body: `Your ${input.type === "ONLINE" ? "online" : "clinic"} appointment with ${doctor.user.name} is confirmed for ${formatDateTime(startsAt)}.`,
+        type: input.followUpOfId ? "FOLLOW_UP" : "APPOINTMENT_CONFIRMATION",
+        title: input.followUpOfId ? "Follow-up booked" : "Appointment confirmed",
+        body: `Your ${kind} appointment with ${doctor.user.name} is confirmed for ${formatDateTime(startsAt)}.`,
       });
-      await audit(tx, actor, "appointment.create", "Appointment", appt.id, {
+      await audit(tx, actor, input.followUpOfId ? "appointment.followUp.create" : "appointment.create", "Appointment", appt.id, {
         doctorId: doctor.id,
         startsAt: startsAt.toISOString(),
+        type: input.type,
       });
       return appt;
     });
@@ -256,9 +243,7 @@ export async function rescheduleAppointment(actor: ActorContext, raw: unknown) {
     select: { id: true, status: true, doctorId: true, patientId: true, type: true, startsAt: true },
   });
   if (!appt) throw notFound("Appointment");
-  if (appt.status !== "SCHEDULED") {
-    throw conflict("Only scheduled appointments can be rescheduled.");
-  }
+  if (appt.status !== "BOOKED") throw conflict("Only booked appointments that have not started can be rescheduled.");
 
   try {
     return await db.$transaction(async (tx) => {
@@ -307,7 +292,7 @@ export async function cancelAppointment(actor: ActorContext, raw: unknown) {
     },
   });
   if (!appt) throw notFound("Appointment");
-  if (appt.status !== "SCHEDULED" && appt.status !== "CHECKED_IN") {
+  if (!["BOOKED", "CHECKED_IN", "WAITING"].includes(appt.status)) {
     throw conflict("This appointment can no longer be cancelled.");
   }
 
@@ -328,6 +313,44 @@ export async function cancelAppointment(actor: ActorContext, raw: unknown) {
       body: `Your appointment with ${appt.doctor.user.name} on ${formatDateTime(appt.startsAt)} has been cancelled.`,
     });
     await audit(tx, actor, "appointment.cancel", "Appointment", appt.id, { reason: input.reason ?? null });
+    return { id: appt.id };
+  });
+}
+
+/** Marks a booked appointment whose time has passed as a no-show. */
+export async function markNoShow(actor: ActorContext, raw: unknown) {
+  assertCan(actor, "appointment.manage");
+  const { appointmentId } = appointmentIdSchema.parse(raw);
+  const appt = await db.appointment.findFirst({
+    where: { id: appointmentId, clinicId: actor.clinicId },
+    select: { id: true, status: true, startsAt: true },
+  });
+  if (!appt) throw notFound("Appointment");
+  if (appt.status !== "BOOKED") throw conflict("Only booked appointments can be marked as no-show.");
+  if (appt.startsAt > new Date()) throw conflict("The appointment time has not passed yet.");
+  return db.$transaction(async (tx) => {
+    await tx.appointment.update({ where: { id: appt.id }, data: { status: "NO_SHOW" } });
+    await audit(tx, actor, "appointment.noShow", "Appointment", appt.id);
+    return { id: appt.id };
+  });
+}
+
+/** Sets the meeting link of an online appointment. Reception, or the appointment's own doctor. */
+export async function setMeetingLink(actor: ActorContext, raw: unknown) {
+  const input = meetingLinkSchema.parse(raw);
+  const appt = await db.appointment.findFirst({
+    where: { id: input.appointmentId, clinicId: actor.clinicId },
+    select: { id: true, type: true, doctorId: true, status: true },
+  });
+  if (!appt) throw notFound("Appointment");
+  const isOwnDoctor = actor.role === "DOCTOR" && actor.doctorProfileId === appt.doctorId;
+  if (!isOwnDoctor) assertCan(actor, "appointment.manage");
+  if (actor.role === "DOCTOR" && !isOwnDoctor) throw forbidden();
+  if (appt.type !== "ONLINE") throw conflict("Only online appointments have a meeting link.");
+  if (appt.status === "COMPLETED" || appt.status === "CANCELLED") throw conflict("This appointment is closed.");
+  return db.$transaction(async (tx) => {
+    await tx.appointment.update({ where: { id: appt.id }, data: { meetingLink: input.meetingLink ?? null } });
+    await audit(tx, actor, "appointment.meetingLink", "Appointment", appt.id);
     return { id: appt.id };
   });
 }

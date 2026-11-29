@@ -26,6 +26,7 @@ export function SlotPicker({
 }) {
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [onLeave, setOnLeave] = useState(false);
 
   useEffect(() => {
     if (!doctorId || !date) return;
@@ -35,8 +36,10 @@ export function SlotPicker({
     setError(null);
     getSlotsAction({ doctorId, date, excludeAppointmentId }).then((res) => {
       if (cancelled) return;
-      if (res.ok) setSlots(res.data);
-      else {
+      if (res.ok) {
+        setSlots(res.data.slots);
+        setOnLeave(res.data.onLeave);
+      } else {
         setError(res.error);
         setSlots([]);
       }
@@ -62,7 +65,8 @@ export function SlotPicker({
   if (slots.length === 0) {
     return (
       <div className="flex items-center gap-2 rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-        <CalendarX2 className="size-4" /> The doctor is not available on this day.
+        <CalendarX2 className="size-4" />
+        {onLeave ? "The doctor is on leave on this day." : "The doctor is not available on this day."}
       </div>
     );
   }

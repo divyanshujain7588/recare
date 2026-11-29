@@ -30,13 +30,30 @@ enum AppointmentType {
   ONLINE
 }
 
+// Visit lifecycle: BOOKED -> CHECKED_IN (arrived, token issued) -> WAITING (in the doctor's queue)
+// -> IN_CONSULTATION -> COMPLETED. Side exits: CANCELLED, NO_SHOW.
+// A checked-in patient who steps away (queue SKIPPED) returns to CHECKED_IN until re-queued.
 enum AppointmentStatus {
-  SCHEDULED
+  BOOKED
   CHECKED_IN
+  WAITING
   IN_CONSULTATION
   COMPLETED
   CANCELLED
   NO_SHOW
+}
+
+enum OnlineMode {
+  AUDIO
+  VIDEO
+  CHAT
+}
+
+enum InvoiceItemKind {
+  CONSULTATION
+  PROCEDURE
+  MEDICINE
+  OTHER
 }
 
 enum AppointmentSource {
@@ -160,12 +177,15 @@ model Clinic {
   users                 User[]
   doctors               DoctorProfile[]
   doctorAvailability    DoctorAvailability[]
+  doctorLeaves          DoctorLeave[]
   patients              Patient[]
+  medicalHistories      MedicalHistory[]
   appointments          Appointment[]
   queueEntries          QueueEntry[]
   consultations         Consultation[]
   prescriptions         Prescription[]
   invoices              Invoice[]
+  invoiceItems          InvoiceItem[]
   payments              Payment[]
   whatsappConversations WhatsAppConversation[]
   whatsappMessages      WhatsAppMessage[]
@@ -193,6 +213,8 @@ model User {
   appointmentsCreated   Appointment[]          @relation("AppointmentCreatedBy")
   invoicesCreated       Invoice[]              @relation("InvoiceCreatedBy")
   paymentsReceived      Payment[]              @relation("PaymentReceivedBy")
+  paymentsReversed      Payment[]              @relation("PaymentReversedBy")
+  medicalHistoryEdits   MedicalHistory[]
   assignedConversations WhatsAppConversation[] @relation("ConversationAssignee")
   sentMessages          WhatsAppMessage[]      @relation("MessageSentBy")
   notifications         Notification[]
@@ -235,6 +257,7 @@ model DoctorProfile {
   user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   clinic        Clinic               @relation(fields: [clinicId], references: [id], onDelete: Cascade)
   availability  DoctorAvailability[]
+  leaves        DoctorLeave[]
   appointments  Appointment[]
   queueEntries  QueueEntry[]
   consultations Consultation[]
@@ -259,6 +282,21 @@ model DoctorAvailability {
 
   @@index([doctorId, dayOfWeek])
   @@index([clinicId])
+}
+
+model DoctorLeave {
+  id        String   @id @default(cuid())
+  clinicId  String
+  doctorId  String
+  date      String // "YYYY-MM-DD" in clinic local time
+  reason    String?
+  createdAt DateTime @default(now())
+
+  clinic Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  doctor DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, date])
+  @@index([clinicId, date])
 }
 
 // ─── Patients ───────────────────────────────────────────────────────────
@@ -290,11 +328,34 @@ model Patient {
   invoices              Invoice[]
   whatsappConversations WhatsAppConversation[]
   notifications         Notification[]
+  medicalHistory        MedicalHistory?
 
   @@unique([clinicId, patientCode])
   @@index([clinicId, mobile])
   @@index([clinicId, fullName])
   @@index([clinicId, createdAt])
+}
+
+// Doctor-only. Kept out of the Patient table so staff queries can never select it by accident.
+model MedicalHistory {
+  id                 String   @id @default(cuid())
+  clinicId           String
+  patientId          String   @unique
+  allergies          String?
+  chronicConditions  String?
+  currentMedications String?
+  pastSurgeries      String?
+  familyHistory      String?
+  notes              String?
+  updatedById        String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  clinic    Clinic  @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient   Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  updatedBy User?   @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([clinicId])
 }
 
 // ─── Appointments and queue ─────────────────────────────────────────────
@@ -307,9 +368,12 @@ model Appointment {
   startsAt     DateTime
   endsAt       DateTime
   type         AppointmentType   @default(IN_PERSON)
-  status       AppointmentStatus @default(SCHEDULED)
+  status       AppointmentStatus @default(BOOKED)
   source       AppointmentSource @default(CLINIC)
   reason       String?
+  onlineMode   OnlineMode? // set for ONLINE appointments
+  meetingLink  String? // manually supplied meeting URL (no built-in video engine)
+  followUpOfId String? // the earlier appointment this visit follows up
   // "<doctorId>|<startsAt ISO>" while the booking is active, NULL once cancelled.
   // The unique constraint makes double booking of a slot impossible at the database level.
   slotKey      String?           @unique
@@ -325,10 +389,13 @@ model Appointment {
   createdBy     User?          @relation("AppointmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   queueEntry    QueueEntry?
   consultation  Consultation?
-  invoices      Invoice[]
+  invoice       Invoice?
   notifications Notification[]
+  followUpOf    Appointment?   @relation("FollowUp", fields: [followUpOfId], references: [id], onDelete: SetNull)
+  followUps     Appointment[]  @relation("FollowUp")
 
   @@index([clinicId, startsAt])
+  @@index([followUpOfId])
   @@index([doctorId, startsAt])
   @@index([patientId, startsAt])
   @@index([clinicId, status])
@@ -368,10 +435,14 @@ model Consultation {
   patientId      String
   status         ConsultationStatus @default(IN_PROGRESS)
   chiefComplaint String?
+  symptoms       String?
+  bloodPressure  String? // "120/80" mmHg
+  temperatureC   Float?
+  pulse          Int? // beats per minute
+  weightKg       Float?
   diagnosis      String?
   clinicalNotes  String?
-  vitals         String? // JSON string: { bp, pulse, tempC, weightKg, spo2 }
-  followUpDate   DateTime?
+  followUpDate   String? // "YYYY-MM-DD"; date only, visible to reception for scheduling
   startedAt      DateTime           @default(now())
   completedAt    DateTime?
   createdAt      DateTime           @default(now())
@@ -396,6 +467,8 @@ model Prescription {
   version        Int                @default(1)
   status         PrescriptionStatus @default(DRAFT)
   advice         String?
+  followUpDate   String? // "YYYY-MM-DD"
+  followUpNotes  String?
   issuedAt       DateTime?
   supersedesId   String?            @unique
   createdAt      DateTime           @default(now())
@@ -420,7 +493,8 @@ model PrescriptionItem {
   dosage         String // e.g. "500 mg"
   frequency      String // e.g. "1-0-1"
   durationDays   Int
-  instructions   String? // e.g. "After food"
+  timing         String? // e.g. "After food"
+  instructions   String?
   sortOrder      Int      @default(0)
   createdAt      DateTime @default(now())
 
@@ -436,7 +510,8 @@ model Invoice {
   clinicId      String
   invoiceNumber String
   patientId     String
-  appointmentId String?
+  // One invoice per visit (and so per consultation): enforced by this unique constraint.
+  appointmentId String?       @unique
   subtotal      Int // paise
   discount      Int           @default(0)
   tax           Int           @default(0)
@@ -445,14 +520,16 @@ model Invoice {
   status        InvoiceStatus @default(UNPAID)
   issuedAt      DateTime      @default(now())
   dueDate       DateTime?
+  notes         String?
   createdById   String?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
-  clinic      Clinic       @relation(fields: [clinicId], references: [id], onDelete: Cascade)
-  patient     Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
-  createdBy   User?        @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  clinic      Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient     Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  appointment Appointment?  @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  createdBy   User?         @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  items       InvoiceItem[]
   payments    Payment[]
 
   @@unique([clinicId, invoiceNumber])
@@ -460,21 +537,43 @@ model Invoice {
   @@index([patientId])
 }
 
+model InvoiceItem {
+  id          String          @id @default(cuid())
+  clinicId    String
+  invoiceId   String
+  kind        InvoiceItemKind @default(OTHER)
+  description String
+  quantity    Int             @default(1)
+  unitPrice   Int // paise
+  amount      Int // paise = quantity * unitPrice
+  sortOrder   Int             @default(0)
+  createdAt   DateTime        @default(now())
+
+  clinic  Clinic  @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}
+
 model Payment {
-  id           String        @id @default(cuid())
-  clinicId     String
-  invoiceId    String
-  amount       Int // paise
-  method       PaymentMethod
-  status       PaymentStatus @default(SUCCESS)
-  reference    String?
-  receivedById String?
-  paidAt       DateTime      @default(now())
-  createdAt    DateTime      @default(now())
+  id             String        @id @default(cuid())
+  clinicId       String
+  invoiceId      String
+  amount         Int // paise
+  method         PaymentMethod
+  status         PaymentStatus @default(SUCCESS)
+  reference      String?
+  receivedById   String?
+  paidAt         DateTime      @default(now())
+  reversedAt     DateTime?
+  reversedById   String?
+  reversalReason String?
+  createdAt      DateTime      @default(now())
 
   clinic     Clinic  @relation(fields: [clinicId], references: [id], onDelete: Cascade)
   invoice    Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   receivedBy User?   @relation("PaymentReceivedBy", fields: [receivedById], references: [id], onDelete: SetNull)
+  reversedBy User?   @relation("PaymentReversedBy", fields: [reversedById], references: [id], onDelete: SetNull)
 
   @@index([clinicId, paidAt])
   @@index([invoiceId])

@@ -44,7 +44,7 @@ describe("appointment conflicts", () => {
   it("allows only one of two simultaneous bookings for the same slot", async () => {
     const results = await Promise.allSettled([book(p1.id, "11:00"), book(p2.id, "11:00")]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    expect(await db.appointment.count({ where: { status: "SCHEDULED" } })).toBe(1);
+    expect(await db.appointment.count({ where: { status: "BOOKED" } })).toBe(1);
   });
 
   it("prevents the same patient from being double booked with another doctor", async () => {
@@ -86,7 +86,7 @@ describe("appointment conflicts", () => {
 
   it("marks booked slots as unavailable", async () => {
     await book(p1.id, "10:00");
-    const slots = await getAvailableSlots(ctx.asReceptionist, { doctorId: ctx.doctor.id, date: tomorrow() });
+    const { slots } = await getAvailableSlots(ctx.asReceptionist, { doctorId: ctx.doctor.id, date: tomorrow() });
     expect(slots.find((s) => s.time === "10:00")).toMatchObject({ available: false, reason: "booked" });
     expect(slots.find((s) => s.time === "10:15")).toMatchObject({ available: true });
     expect(slots).toHaveLength(32); // 09:00–17:00 in 15-minute slots

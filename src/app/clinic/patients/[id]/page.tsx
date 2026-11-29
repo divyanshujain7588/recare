@@ -41,7 +41,7 @@ export default async function PatientDetailPage({ params }: PageProps<"/clinic/p
   const p = await load(actor, id);
   const age = computeAge(p);
   const now = new Date();
-  const upcoming = p.appointments.filter((a) => a.startsAt >= now && a.status === "SCHEDULED");
+  const upcoming = p.appointments.filter((a) => a.startsAt >= now && a.status === "BOOKED");
   const completed = p.appointments.filter((a) => a.status === "COMPLETED").length;
 
   return (
@@ -168,7 +168,7 @@ export default async function PatientDetailPage({ params }: PageProps<"/clinic/p
                             <span className="text-xs text-muted-foreground">{a.doctor.specialization}</span>
                           </TableCell>
                           <TableCell className="hidden sm:table-cell">
-                            <AppointmentTypeLabel type={a.type} />
+                            <AppointmentTypeLabel type={a.type} mode={a.onlineMode} />
                           </TableCell>
                           <TableCell className="hidden max-w-48 truncate text-muted-foreground md:table-cell">{a.reason ?? "—"}</TableCell>
                           <TableCell className="pr-4">

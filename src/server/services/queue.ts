@@ -1,6 +1,7 @@
 import type { Prisma, QueueStatus } from "@prisma/client";
 import { db } from "@/lib/db";
-import { conflict, isUniqueViolation, notFound } from "@/lib/errors";
+import { can } from "@/lib/auth/permissions";
+import { conflict, forbidden, isUniqueViolation, notFound } from "@/lib/errors";
 import { appointmentStatusForQueue, nextQueueStatus } from "@/lib/scheduling";
 import { dayRange, toDateKey } from "@/lib/time";
 import { callNextSchema, checkInSchema, queueUpdateSchema, walkInSchema } from "@/lib/validation/schemas";
@@ -18,12 +19,12 @@ const ENTRY_SELECT = {
   doctorId: true,
   patient: { select: { id: true, patientCode: true, fullName: true, mobile: true, gender: true } },
   doctor: { select: { id: true, specialization: true, user: { select: { name: true } } } },
-  appointment: { select: { id: true, startsAt: true, type: true, source: true } },
+  appointment: { select: { id: true, startsAt: true, type: true, source: true, onlineMode: true } },
 } satisfies Prisma.QueueEntrySelect;
 
 export type QueueEntryItem = Prisma.QueueEntryGetPayload<{ select: typeof ENTRY_SELECT }>;
 
-/** Today's queue plus the appointments that are still waiting to be checked in. */
+/** Today's queue plus the appointments that are still waiting to be checked in. Doctors see only their own. */
 export async function getTodayQueue(actor: ActorContext, opts: { doctorId?: string } = {}) {
   assertCan(actor, "queue.view");
   const today = toDateKey();
@@ -39,7 +40,7 @@ export async function getTodayQueue(actor: ActorContext, opts: { doctorId?: stri
     db.appointment.findMany({
       where: {
         clinicId: actor.clinicId,
-        status: "SCHEDULED",
+        status: "BOOKED",
         startsAt: { gte: start, lt: end },
         ...(doctorId ? { doctorId } : {}),
       },
@@ -47,6 +48,7 @@ export async function getTodayQueue(actor: ActorContext, opts: { doctorId?: stri
         id: true,
         startsAt: true,
         type: true,
+        onlineMode: true,
         patient: { select: { id: true, patientCode: true, fullName: true } },
         doctor: { select: { id: true, user: { select: { name: true } } } },
       },
@@ -79,6 +81,7 @@ async function createEntry(
             appointmentId: target.appointmentId,
             queueDate,
             tokenNumber: (last?.tokenNumber ?? 0) + 1,
+            status: "WAITING",
           },
           select: { id: true, tokenNumber: true },
         });
@@ -95,6 +98,7 @@ async function createEntry(
   throw conflict("Could not allocate a token. Please try again.");
 }
 
+/** BOOKED -> CHECKED_IN (token issued) -> WAITING (in the doctor's queue), in one transaction. */
 export async function checkIn(actor: ActorContext, raw: unknown) {
   assertCan(actor, "queue.manage");
   const { appointmentId } = checkInSchema.parse(raw);
@@ -104,13 +108,13 @@ export async function checkIn(actor: ActorContext, raw: unknown) {
   });
   if (!appt) throw notFound("Appointment");
   if (toDateKey(appt.startsAt) !== toDateKey()) throw conflict("Only today's appointments can be checked in.");
-  if (appt.status !== "SCHEDULED") throw conflict("This appointment is already checked in or closed.");
+  if (appt.status !== "BOOKED") throw conflict("This appointment is already checked in or closed.");
 
   return createEntry(actor, async (tx) => {
     // Conditional update guards against a double check-in from two screens.
     const res = await tx.appointment.updateMany({
-      where: { id: appt.id, status: "SCHEDULED" },
-      data: { status: "CHECKED_IN" },
+      where: { id: appt.id, status: "BOOKED" },
+      data: { status: "WAITING" },
     });
     if (res.count === 0) throw conflict("This appointment is already checked in.");
     return { doctorId: appt.doctorId, patientId: appt.patientId, appointmentId: appt.id };
@@ -130,6 +134,9 @@ export async function checkInWalkIn(actor: ActorContext, raw: unknown) {
   ]);
   if (!patient) throw notFound("Patient");
   if (!doctor) throw notFound("Doctor");
+  if (await db.doctorLeave.findUnique({ where: { doctorId_date: { doctorId: doctor.id, date: toDateKey() } } })) {
+    throw conflict("The doctor is on leave today.");
+  }
 
   const { start, end } = dayRange(toDateKey());
   const existing = await db.queueEntry.findFirst({
@@ -143,11 +150,11 @@ export async function checkInWalkIn(actor: ActorContext, raw: unknown) {
     select: { tokenNumber: true },
   });
   if (existing) throw conflict(`This patient is already in the queue (token ${existing.tokenNumber}).`);
-  const scheduledToday = await db.appointment.findFirst({
-    where: { patientId: patient.id, doctorId: doctor.id, status: "SCHEDULED", startsAt: { gte: start, lt: end } },
+  const bookedToday = await db.appointment.findFirst({
+    where: { patientId: patient.id, doctorId: doctor.id, status: "BOOKED", startsAt: { gte: start, lt: end } },
     select: { id: true },
   });
-  if (scheduledToday) throw conflict("This patient has an appointment today. Check in that appointment instead.");
+  if (bookedToday) throw conflict("This patient has an appointment today. Check in that appointment instead.");
 
   return createEntry(actor, async (tx) => {
     const now = new Date();
@@ -159,7 +166,7 @@ export async function checkInWalkIn(actor: ActorContext, raw: unknown) {
         startsAt: now,
         endsAt: new Date(now.getTime() + doctor.slotDurationMinutes * 60_000),
         type: "IN_PERSON",
-        status: "CHECKED_IN",
+        status: "WAITING",
         source: "WALK_IN",
         reason: input.reason ?? null,
         createdById: actor.userId,
@@ -170,30 +177,64 @@ export async function checkInWalkIn(actor: ActorContext, raw: unknown) {
   });
 }
 
+/**
+ * Moves an appointment into consultation: queue entry (if any) and appointment become IN_CONSULTATION,
+ * and a draft Consultation record is created. Shared by reception "send in", doctor "call next" and "start".
+ */
+export async function beginConsultation(
+  tx: Tx,
+  actor: ActorContext,
+  appt: { id: string; doctorId: string; patientId: string; queueEntryId: string | null },
+) {
+  const busy = await tx.queueEntry.findFirst({
+    where: { doctorId: appt.doctorId, queueDate: toDateKey(), status: "IN_CONSULTATION", NOT: { appointmentId: appt.id } },
+    select: { tokenNumber: true },
+  });
+  if (busy) throw conflict(`The doctor is already seeing token ${busy.tokenNumber}. Complete that consultation first.`);
+  const busyOnline = await tx.appointment.findFirst({
+    where: { doctorId: appt.doctorId, status: "IN_CONSULTATION", id: { not: appt.id }, queueEntry: null },
+    select: { patient: { select: { fullName: true } } },
+  });
+  if (busyOnline) throw conflict(`The doctor is in a consultation with ${busyOnline.patient.fullName}. Complete it first.`);
+
+  const now = new Date();
+  if (appt.queueEntryId) {
+    await tx.queueEntry.update({ where: { id: appt.queueEntryId }, data: { status: "IN_CONSULTATION", calledAt: now } });
+  }
+  await tx.appointment.update({ where: { id: appt.id }, data: { status: "IN_CONSULTATION" } });
+  await tx.consultation.upsert({
+    where: { appointmentId: appt.id },
+    update: {},
+    create: {
+      clinicId: actor.clinicId,
+      appointmentId: appt.id,
+      doctorId: appt.doctorId,
+      patientId: appt.patientId,
+      status: "IN_PROGRESS",
+      startedAt: now,
+    },
+  });
+}
+
 async function applyStatus(tx: Tx, entry: { id: string; appointmentId: string | null }, status: QueueStatus) {
   const now = new Date();
   await tx.queueEntry.update({
     where: { id: entry.id },
-    data: {
-      status,
-      ...(status === "IN_CONSULTATION" ? { calledAt: now } : {}),
-      ...(status === "COMPLETED" ? { completedAt: now } : {}),
-    },
+    data: { status, ...(status === "COMPLETED" ? { completedAt: now } : {}) },
   });
   if (entry.appointmentId) {
-    await tx.appointment.update({
-      where: { id: entry.appointmentId },
-      data: { status: appointmentStatusForQueue(status) },
-    });
+    await tx.appointment.update({ where: { id: entry.appointmentId }, data: { status: appointmentStatusForQueue(status) } });
   }
 }
 
+/** Reception queue actions. Completing a consultation is the doctor's job (see consultations service). */
 export async function updateQueueEntry(actor: ActorContext, raw: unknown) {
   assertCan(actor, "queue.manage");
   const { entryId, action } = queueUpdateSchema.parse(raw);
+  if (action === "complete") throw forbidden("Only the doctor can complete a consultation.");
   const entry = await db.queueEntry.findFirst({
     where: { id: entryId, clinicId: actor.clinicId },
-    select: { id: true, status: true, doctorId: true, queueDate: true, appointmentId: true, tokenNumber: true },
+    select: { id: true, status: true, doctorId: true, patientId: true, queueDate: true, appointmentId: true, tokenNumber: true },
   });
   if (!entry) throw notFound("Queue entry");
   const next = nextQueueStatus(entry.status, action);
@@ -201,40 +242,46 @@ export async function updateQueueEntry(actor: ActorContext, raw: unknown) {
 
   return db.$transaction(async (tx) => {
     if (next === "IN_CONSULTATION") {
-      const busy = await tx.queueEntry.findFirst({
-        where: { doctorId: entry.doctorId, queueDate: entry.queueDate, status: "IN_CONSULTATION" },
-        select: { tokenNumber: true },
+      if (!entry.appointmentId) throw conflict("This queue entry has no appointment.");
+      await beginConsultation(tx, actor, {
+        id: entry.appointmentId,
+        doctorId: entry.doctorId,
+        patientId: entry.patientId,
+        queueEntryId: entry.id,
       });
-      if (busy) throw conflict(`The doctor is already seeing token ${busy.tokenNumber}. Complete it first.`);
+    } else {
+      await applyStatus(tx, entry, next);
     }
-    await applyStatus(tx, entry, next);
     await audit(tx, actor, `queue.${action}`, "QueueEntry", entry.id, { token: entry.tokenNumber, status: next });
     return { id: entry.id, status: next };
   });
 }
 
-/** Completes the current patient (if any) and calls the next waiting token. */
+/**
+ * Calls the next waiting token into consultation. Reception may call for any doctor;
+ * a doctor may only call their own queue. The current consultation must be completed first.
+ */
 export async function callNext(actor: ActorContext, raw: unknown) {
-  assertCan(actor, "queue.manage");
   const { doctorId } = callNextSchema.parse(raw);
+  if (actor.role === "DOCTOR") {
+    assertCan(actor, "queue.doctor");
+    if (doctorId !== actor.doctorProfileId) throw forbidden("You can only call patients from your own queue.");
+  } else if (!can(actor.role, "queue.manage")) {
+    throw forbidden();
+  }
   const doctor = await db.doctorProfile.findFirst({ where: { id: doctorId, clinicId: actor.clinicId }, select: { id: true } });
   if (!doctor) throw notFound("Doctor");
   const queueDate = toDateKey();
 
   return db.$transaction(async (tx) => {
-    const current = await tx.queueEntry.findFirst({
-      where: { doctorId, queueDate, status: "IN_CONSULTATION" },
-      select: { id: true, appointmentId: true },
-    });
     const next = await tx.queueEntry.findFirst({
       where: { doctorId, queueDate, status: "WAITING" },
       orderBy: { tokenNumber: "asc" },
-      select: { id: true, appointmentId: true, tokenNumber: true },
+      select: { id: true, appointmentId: true, patientId: true, tokenNumber: true, patient: { select: { fullName: true } } },
     });
-    if (!next) throw conflict(current ? "No more patients waiting. Complete the current patient when done." : "No patients are waiting.");
-    if (current) await applyStatus(tx, current, "COMPLETED");
-    await applyStatus(tx, next, "IN_CONSULTATION");
+    if (!next || !next.appointmentId) throw conflict("No patients are waiting.");
+    await beginConsultation(tx, actor, { id: next.appointmentId, doctorId, patientId: next.patientId, queueEntryId: next.id });
     await audit(tx, actor, "queue.callNext", "QueueEntry", next.id, { token: next.tokenNumber });
-    return { tokenNumber: next.tokenNumber };
+    return { tokenNumber: next.tokenNumber, appointmentId: next.appointmentId, patientName: next.patient.fullName };
   });
 }

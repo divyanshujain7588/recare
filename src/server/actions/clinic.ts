@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireActor } from "@/lib/auth/session";
 import { id } from "@/lib/validation/schemas";
 import * as appointments from "@/server/services/appointments";
+import * as billing from "@/server/services/billing";
 import * as patients from "@/server/services/patients";
 import * as queue from "@/server/services/queue";
 import * as settings from "@/server/services/settings";
@@ -142,4 +143,63 @@ export async function setStaffActiveAction(input: unknown) {
     refreshClinic();
     return res;
   }, "Staff status updated");
+}
+
+// ─── Phase 2: appointments ──────────────────────────────────────────────
+
+export async function markNoShowAction(input: unknown) {
+  return toResult(async () => {
+    const actor = await requireActor("appointment.manage");
+    const res = await appointments.markNoShow(actor, input);
+    refreshClinic();
+    return res;
+  }, "Marked as no-show");
+}
+
+export async function setMeetingLinkAction(input: unknown) {
+  return toResult(async () => {
+    const actor = await requireActor("appointment.manage");
+    const res = await appointments.setMeetingLink(actor, input);
+    refreshClinic();
+    return res;
+  }, "Meeting link saved");
+}
+
+// ─── Phase 2: billing ───────────────────────────────────────────────────
+
+export async function getInvoiceDefaultsAction(appointmentId: unknown) {
+  return toResult(async () => {
+    const actor = await requireActor("billing.manage");
+    return billing.getInvoiceDefaults(actor, id.parse(appointmentId));
+  });
+}
+
+export async function createInvoiceAction(input: unknown) {
+  return toResult(async () => {
+    const actor = await requireActor("billing.manage");
+    const invoice = await billing.createInvoice(actor, input);
+    refreshClinic();
+    revalidatePath("/doctor", "layout");
+    return invoice;
+  }, "Invoice created");
+}
+
+export async function recordPaymentAction(input: unknown) {
+  return toResult(async () => {
+    const actor = await requireActor("billing.manage");
+    const res = await billing.recordPayment(actor, input);
+    refreshClinic();
+    revalidatePath("/doctor", "layout");
+    return res;
+  }, "Payment recorded");
+}
+
+export async function reversePaymentAction(input: unknown) {
+  return toResult(async () => {
+    const actor = await requireActor("payment.reverse");
+    const res = await billing.reversePayment(actor, input);
+    refreshClinic();
+    revalidatePath("/doctor", "layout");
+    return res;
+  }, "Payment reversed");
 }

@@ -1,78 +1,89 @@
 # Project status
 
-**Phase 1 (MVP): complete** · last updated 2026-11-29
+**Phase 2: complete** · last updated 2026-11-29
 
-## Phase 1: done
+The clinic-to-doctor journey works end to end on the shared database:
+register → book → check in → doctor calls → consultation → prescription → bill → payment.
 
-### Foundation
-- Next.js 16 + TypeScript strict + Tailwind v4 + shadcn/ui, light theme (primary #2563EB, background #F8FAFC)
-- Collapsible sidebar (remembered per device), mobile drawer, responsive desktop/tablet/mobile layouts
-- Skeleton loading states, empty states, inline validation errors, toast notifications, error and 404 pages
-- Prisma schema with migrations: Clinic, User, Session, DoctorProfile, DoctorAvailability, Patient, Appointment, QueueEntry,
-  Consultation, Prescription, PrescriptionItem, Invoice, Payment, WhatsAppConversation, WhatsAppMessage, Notification, AuditLog
-- Seed script with two fictional clinics, 5 staff + 1 second-clinic admin and doctor, 60 patients, ~400 appointments,
-  consultations, prescriptions, invoices, payments and WhatsApp conversations
+## Phase 2: done
 
-### Authentication and roles
-- Login page, role-based redirect (admin/receptionist → Clinic Panel, doctor → Doctor Panel), sign out
-- scrypt password hashing, DB-backed sessions with hashed tokens, secure cookies
-- Server-side permission checks in pages, actions and services; clinic-level data isolation
-- Audit log for logins and all mutations
+### Doctor dashboard
+- Today's appointments, waiting count, completed today, upcoming bookings, current consultation
+- Own revenue today and this month (from recorded payments, reversals excluded)
+- Today's schedule with Start/Open actions, upcoming list, 7-day chart, *Call next patient*
+- Refreshes every 10 seconds
 
-### Clinic Panel
-- **Dashboard:** today's appointments, registered patients, waiting now, completed today, pending bills, today's table,
-  quick actions, 14-day appointment activity chart (with table view)
-- **Patients:** register (auto patient ID per clinic, e.g. `SFC-00049`), age or DOB, gender, mobile, WhatsApp consent,
-  search (name/mobile/ID), gender and consent filters, pagination, edit, profile with appointment history and bills.
-  Duplicate check on name + mobile. No medical data is shown.
-- **Appointments:** list (per day) and week calendar, doctor/status filters, book with patient search and live slot picker,
-  in-person and online types, reschedule, cancel with reason, check-in from the list. Duplicate slot booking is blocked in
-  the transaction and by a unique DB constraint.
-- **Queue:** check in booked patients, walk-in check-in, automatic daily token per doctor, now-serving card per doctor,
-  call next, send in, complete, skip, back to queue, remove, wait times, auto refresh every 30 s
-- **Settings:** clinic profile (admin edits, receptionist read-only), staff list, add staff (doctors get a profile and default
-  schedule), activate/deactivate (cannot deactivate yourself or the last admin), roles and permissions matrix
+### Doctor availability
+- Working days, start/end times, one break per day, appointment length (10/15/20/30 min), online on/off
+- Leave dates (refused if the day already has bookings), 7-day slot preview
+- Reception's slot picker and calendar use these hours, breaks and leave; the calendar shows hours/leave when filtered by doctor
+- Saving reports how many existing bookings now fall outside the hours
+- Overlaps blocked by server validation plus the unique `slotKey` constraint; Clinic Admin can also edit any doctor's schedule (service level)
 
-### Doctor Panel foundation
-- Layout and navigation, dashboard with own appointments today, waiting count, current patient, 7-day chart
-- Placeholder pages for live queue, appointments, patients & records, prescriptions, availability
+### Live queue (both panels)
+- Lifecycle `BOOKED → CHECKED_IN → WAITING → IN_CONSULTATION → COMPLETED`, plus `CANCELLED` and `NO_SHOW`
+- Reception: check in, walk-in, send in, skip, re-queue, remove, mark no-show; cannot complete a consultation
+- Doctor: call next, start (waiting or online), complete
+- One consultation per doctor at a time; both panels sync by polling
 
-### Quality
-- `npm run lint`, `npm run typecheck`, `npm test` (41 tests), `npm run build` all pass
-- Tests cover: permission matrix, slot generation, IST time handling, queue transitions, patient validation,
-  duplicate and concurrent slot booking, reschedule/cancel, cross-clinic isolation, staff management permissions,
-  inactive-user login, and that staff never receive diagnosis/notes/prescriptions
+### Consultation workspace
+- Patient summary, visit lifecycle, token, previous visits with vitals and medicines, medical history (allergies highlighted, editable)
+- Chief complaint, symptoms, BP, temperature, pulse, weight, diagnosis, clinical notes, follow-up date
+- Save draft, complete (diagnosis required; record locks afterwards)
+- No automated diagnosis or treatment suggestions
 
-## Phase 2: next
+### Digital prescriptions
+- Medicine rows (name, dosage, frequency, duration, timing, instructions), add/remove, advice, follow-up date and notes
+- Preview, save draft, discard draft, issue, version history
+- Issued versions are immutable; *Correct (new version)* creates v+1, and issuing it marks the old one *Superseded*
+- PDF with clinic, doctor (qualification, registration no.), patient, date, vitals, diagnosis and medicines
+- Doctor-only access; staff get 403; every PDF download is audited
 
-### Doctor Panel
-- Live queue for doctors (call next from the doctor's desk)
-- Consultation screen: chief complaint, vitals, diagnosis, clinical notes, follow-up date
-- Digital prescriptions with medicine templates; issued prescriptions are versioned, never edited
-- Patient medical history timeline and report uploads
-- Availability editor: weekly timings, breaks, leave days, slot length, online availability
-- Doctor's own revenue view
+### Billing and invoices
+- Ready-to-bill list of completed visits; invoice with consultation fee, extra line items, discount, live totals
+- One invoice per visit (unique constraint, concurrency-safe numbering)
+- Unpaid / part paid / paid status; cash, UPI and card payments with references; overpayment blocked
+- Payment history; reversal by Clinic Admin only, with reason
+- Invoice PDF; search by invoice no., patient, ID or mobile; filter by status and date range
+- Admin revenue cards on Billing and Dashboard; doctors see only their own revenue
 
-### Clinic Panel
-- Billing: create invoices, record payments (cash/UPI/card), partial payments, receipts; admin-only payment reversal
-- Follow-up booking from a completed visit
-- Admin revenue dashboard and audit log viewer
-- Staff password reset and profile editing; receptionist "manage availability" permission toggle
-- WhatsApp inbox for "Talk to clinic" hand-offs (medical questions routed to the doctor)
+### Follow-ups
+- Follow-up dates set by doctors appear for reception (date, doctor, patient contact only)
+- *Book follow-up* books a normal slot linked to the original visit; booked/overdue/due-today states
 
-### WhatsApp bot (needs WhatsApp Business API approval)
-- Send queued notifications: confirmation, reschedule, cancel, reminders
-- Prescription PDF and bill delivery, medicine and follow-up reminders, STOP handling
-- Booking, rescheduling and cancelling from chat; online consultation join links; feedback
+### Online consultation MVP
+- Audio, video or chat mode on online bookings; optional meeting link (set by reception or the doctor)
+- *Join consultation* opens the link; without a link the doctor can call the patient; clearly labelled as demo (no call engine)
+- Same consultation and completion workflow as in-person visits
 
-### Platform
-- Rate limiting and lockout on login; password change on first login
-- PostgreSQL for production, backups, deployment pipeline
-- End-to-end browser tests (Playwright)
+### Integration and quality
+- Related writes run in transactions; notifications queued for WhatsApp (not sent)
+- Audit records for sensitive views and all modifications
+- 75 tests in 8 files, covering:
+  - role-based access and cross-clinic isolation
+  - appointment conflicts, availability, breaks and leave
+  - prescription immutability
+  - billing calculations and payment rules
+  - unauthorized access to medical information
+  - a full end-to-end workflow test
+- `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` all pass
+- The full journey was also run in a browser with the seeded accounts
+
+## Phase 1 (done earlier)
+Login and roles, patients, appointments (list + week calendar), queue, settings (clinic profile, staff, permissions),
+dashboards, seed data and tests.
+
+## Next (Phase 3 candidates)
+
+- **WhatsApp bot:** send queued notifications, prescription/bill PDFs, reminders, booking from chat, STOP handling (needs WhatsApp Business API approval)
+- **Clinic Panel:** audit log viewer, invoice cancellation/credit note workflow, GST invoices, staff password reset
+- **Doctor Panel:** medicine and advice templates, report uploads, multiple breaks per day, doctor-initiated reschedule
+- **Platform:** login rate limiting and lockout, password change on first login, PostgreSQL, backups, deployment pipeline, Playwright E2E tests in CI
 
 ## Known limitations
+
 - Dates use a fixed IST offset; clinics outside India would need tz-aware conversion.
-- Queue auto-refresh is polling (30 s), not real time.
-- The patient picker in booking search returns the first 8 matches.
-- In development, React logs a hydration warning for the hidden input inside Radix `Switch`/`Checkbox`
-  (same styles, serialized differently). It does not affect behavior or production.
+- Panel sync is polling (10–15 s), not push.
+- One break per day in the availability editor (the data model supports more windows).
+- Changing hours does not move existing bookings; reception reschedules them.
+- In development, React logs a hydration warning for the hidden input inside Radix `Switch`/`Checkbox` (identical styles, serialized differently). It does not affect production.
