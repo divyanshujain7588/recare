@@ -5,6 +5,8 @@ ReCare connects the **reception desk**, the **doctors** and the **patients**. Pa
 and after the visit they get a thank-you, their digital prescription and their bill there.
 
 - Landing page (live): https://divyanshujain7588.github.io/recare/
+- Feature demo in the browser (live, fictional data, no server): https://divyanshujain7588.github.io/recare/demo/
+  (`site/demo/index.html`: a static copy of the main flows for showing features; the real app is the Next.js code in this repo)
 - Product plan: https://divyanshujain7588.github.io/clinic-management-product-plan/
 - 5-minute office demo: [DEMO_GUIDE.md](./DEMO_GUIDE.md) · Status: [PROJECT_STATUS.md](./PROJECT_STATUS.md) · Hosting: [DEPLOYMENT_GCP.md](./DEPLOYMENT_GCP.md)
 

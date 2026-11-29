@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>ReCare live demo</title>
+  <meta name="description" content="Try ReCare in your browser: demo login for reception, doctor and admin, and the patient WhatsApp simulator. Fictional data." />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#2563EB" />
+  <link rel="icon" href="../icon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #2563eb; --primary-dark: #1d4ed8; --primary-soft: #eff6ff; --bg: #f8fafc; --card: #ffffff;
+      --text: #0f172a; --muted: #64748b; --border: #e2e8f0; --green: #15803d; --green-soft: #f0fdf4;
+      --amber: #b45309; --amber-soft: #fffbeb; --red: #b91c1c; --red-soft: #fef2f2; --violet: #6d28d9; --violet-soft: #f5f3ff;
+      --wa-head: #075e54; --wa-bg: #efeae2; --wa-mine: #d9fdd3; --wa-send: #00a884;
+      --radius: 10px; --shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.06);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); line-height: 1.45; -webkit-font-smoothing: antialiased; font-size: 14px; }
+    a { color: var(--primary); }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
+    .banner { background: var(--amber-soft); border-bottom: 1px solid #fde68a; color: #78350f; font-size: 12.5px; text-align: center; padding: 6px 16px; }
+    header.top { background: var(--card); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; }
+    header.top .wrap { display: flex; align-items: center; gap: 10px; height: 56px; }
+    .logo { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; text-decoration: none; color: var(--text); }
+    .logo b { color: var(--primary); }
+    .pill { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary-dark); white-space: nowrap; }
+    .spacer { flex: 1; }
+    .who { font-size: 12.5px; color: var(--muted); text-align: right; line-height: 1.2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .who strong { color: var(--text); display: block; overflow: hidden; text-overflow: ellipsis; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--border); background: var(--card); border-radius: 8px; padding: 8px 12px; font-weight: 500; font-size: 13.5px; min-height: 38px; white-space: nowrap; }
+    .btn:hover { background: #f1f5f9; }
+    .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn.primary:hover { background: var(--primary-dark); }
+    .btn.green { background: var(--wa-send); border-color: var(--wa-send); color: #fff; }
+    .btn.small { padding: 5px 10px; min-height: 32px; font-size: 12.5px; }
+    .btn.ghost { border-color: transparent; background: transparent; }
+    .btn:disabled { opacity: 0.5; cursor: default; }
+    main { padding: 20px 0 48px; }
+    h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+    h2 { font-size: 16px; margin: 0 0 10px; }
+    .sub { color: var(--muted); margin: 0 0 18px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; }
+    .grid { display: grid; gap: 14px; }
+    .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .stat .n { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .stat .l { color: var(--muted); font-size: 12.5px; }
+    .tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--border); margin-bottom: 16px; scrollbar-width: none; }
+    .tab { border: 0; background: none; padding: 10px 12px; font-weight: 500; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; }
+    .tab.on { color: var(--primary); border-bottom-color: var(--primary); }
+    .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: #f1f5f9; color: #334155; white-space: nowrap; }
+    .b-booked { background: var(--primary-soft); color: var(--primary-dark); }
+    .b-waiting { background: var(--amber-soft); color: var(--amber); }
+    .b-consult { background: var(--violet-soft); color: var(--violet); }
+    .b-done { background: var(--green-soft); color: var(--green); }
+    .b-cancel { background: var(--red-soft); color: var(--red); }
+    .b-wa { background: #dcfce7; color: #166534; }
+    .count { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--red); color: #fff; font-size: 11px; text-align: center; margin-left: 4px; }
+    .list { display: grid; gap: 8px; }
+    .row { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; box-shadow: var(--shadow); }
+    .row .main { flex: 1; min-width: 0; }
+    .row .t { font-weight: 600; }
+    .row .m { color: var(--muted); font-size: 12.5px; }
+    .row .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .time { font-weight: 700; font-variant-numeric: tabular-nums; width: 62px; flex: 0 0 auto; font-size: 13px; }
+    .empty { text-align: center; color: var(--muted); padding: 28px 12px; border: 1px dashed var(--border); border-radius: var(--radius); background: var(--card); }
+    label.f { display: grid; gap: 4px; font-size: 12.5px; font-weight: 500; color: #334155; }
+    input.i, select.i, textarea.i { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; background: #fff; font-size: 16px; min-height: 40px; }
+    textarea.i { min-height: 70px; resize: vertical; }
+    input.i:focus, select.i:focus, textarea.i:focus { outline: 2px solid #bfdbfe; border-color: var(--primary); }
+    .note { font-size: 12.5px; color: var(--muted); }
+    .lock { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--violet); background: var(--violet-soft); padding: 6px 10px; border-radius: 8px; }
+    /* Login */
+    .login { max-width: 440px; margin: 8px auto 0; }
+    .acct { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 1px solid var(--border); background: var(--card); border-radius: var(--radius); padding: 12px; }
+    .acct:hover { border-color: #93c5fd; background: var(--primary-soft); }
+    .acct .ic { width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; flex: 0 0 auto; color: #fff; font-weight: 700; font-size: 13px; }
+    .acct .tx { min-width: 0; }
+    .acct .tx b { display: block; }
+    .acct .tx span { color: var(--muted); font-size: 12.5px; word-break: break-all; }
+    /* WhatsApp */
+    .wa-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
+    .phone { width: 100%; max-width: 420px; margin: 0 auto; height: min(760px, calc(100dvh - 150px)); min-height: 480px; display: flex; flex-direction: column; overflow: hidden; border-radius: 28px; border: 8px solid #0f172a; background: var(--wa-bg); box-shadow: 0 20px 40px rgb(15 23 42 / 0.15); }
+    .wa-head { background: var(--wa-head); color: #fff; display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+    .wa-av { width: 36px; height: 36px; border-radius: 50%; background: rgb(255 255 255 / 0.18); display: grid; place-items: center; flex: 0 0 auto; }
+    .wa-head .nm { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wa-head .st { font-size: 11px; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wa-head select { background: rgb(255 255 255 / 0.15); color: #fff; border: 0; border-radius: 999px; padding: 5px 8px; font-size: 12px; max-width: 128px; }
+    .wa-head select option { color: var(--text); }
+    .wa-body { flex: 1; overflow-y: auto; padding: 10px 10px 4px; display: flex; flex-direction: column; gap: 6px; }
+    .day { align-self: center; background: rgb(255 255 255 / 0.85); color: #475569; font-size: 11px; padding: 2px 8px; border-radius: 6px; margin: 4px 0; }
+    .bub { max-width: 86%; background: #fff; border-radius: 8px; border-top-left-radius: 0; padding: 6px 9px 4px; font-size: 13.5px; box-shadow: 0 1px 1px rgb(0 0 0 / 0.08); align-self: flex-start; }
+    .bub.me { background: var(--wa-mine); border-radius: 8px; border-top-right-radius: 0; align-self: flex-end; }
+    .bub .who2 { font-size: 11px; font-weight: 600; color: var(--wa-head); margin-bottom: 1px; }
+    .bub .txt { white-space: pre-line; word-wrap: break-word; }
+    .bub .meta { font-size: 10px; color: #64748b; text-align: right; margin-top: 2px; }
+    .bub .meta .tick { color: #0ea5e9; margin-left: 3px; letter-spacing: -2px; }
+    .bub .bt { display: block; width: calc(100% + 18px); margin: 4px -9px 0; border: 0; border-top: 1px solid #e5e7eb; background: none; color: #0369a1; font-weight: 500; padding: 8px 6px; font-size: 13.5px; }
+    .bub .bt:hover { background: #f0f9ff; }
+    .bub .bt:disabled { color: #94a3b8; background: none; cursor: default; }
+    .doc { display: flex; align-items: center; gap: 8px; background: #f1f5f9; border: 0; border-radius: 6px; padding: 8px; margin: 2px 0 4px; width: 100%; text-align: left; }
+    .doc .pdf { background: #dc2626; color: #fff; font-size: 9px; font-weight: 700; border-radius: 3px; padding: 4px 3px; }
+    .doc small { display: block; color: #64748b; }
+    .wa-foot { background: #f0f2f5; padding: 6px 8px 8px; border-top: 1px solid rgb(0 0 0 / 0.05); }
+    .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+    .chip { flex: 0 0 auto; border: 1px solid #d1d5db; background: #fff; border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 500; }
+    .wa-form { display: flex; gap: 6px; }
+    .wa-form input { flex: 1; min-width: 0; border: 0; border-radius: 999px; padding: 10px 14px; font-size: 16px; background: #fff; }
+    .wa-form button { width: 42px; height: 42px; border-radius: 50%; border: 0; background: var(--wa-send); color: #fff; flex: 0 0 auto; display: grid; place-items: center; }
+    .optout { background: var(--red-soft); color: #991b1b; font-size: 12px; text-align: center; padding: 5px 8px; }
+    /* Modal */
+    .modal { position: fixed; inset: 0; background: rgb(15 23 42 / 0.45); display: grid; place-items: center; padding: 16px; z-index: 50; }
+    .modal .box { background: #fff; border-radius: 12px; width: 100%; max-width: 560px; max-height: calc(100dvh - 32px); overflow-y: auto; box-shadow: 0 24px 48px rgb(15 23 42 / 0.25); }
+    .modal .hd { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: #fff; }
+    .modal .bd { padding: 16px; }
+    .paper h3 { margin: 0; font-size: 18px; }
+    .paper table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+    .paper th, .paper td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--border); }
+    .paper td.r, .paper th.r { text-align: right; }
+    .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13px; z-index: 60; box-shadow: 0 10px 20px rgb(15 23 42 / 0.25); max-width: calc(100% - 32px); }
+    .plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .plan { text-align: left; border: 1px solid var(--border); background: var(--card); border-radius: var(--radius); padding: 14px; }
+    .plan.on { border-color: var(--primary); box-shadow: 0 0 0 2px #bfdbfe; }
+    .feat { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
+    .feat .y { color: var(--green); font-weight: 700; }
+    .feat .n { color: #94a3b8; font-weight: 700; }
+    .bar { height: 10px; border-radius: 4px; background: var(--primary); }
+    .med { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: 6px; align-items: end; }
+    .med + .med { border-top: 1px dashed var(--border); padding-top: 10px; }
+    @media (max-width: 860px) {
+      .wa-layout { grid-template-columns: 1fr; }
+      .wa-side { order: 2; }
+      .phone { height: calc(100dvh - 128px); border-width: 0; border-radius: 14px; max-width: none; box-shadow: var(--shadow); }
+      .g3, .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .plans { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 560px) {
+      .g2 { grid-template-columns: 1fr; }
+      main { padding-top: 14px; }
+      .row { flex-wrap: wrap; }
+      .row .acts { width: 100%; justify-content: stretch; }
+      .row .acts .btn { flex: 1; }
+      .med { grid-template-columns: 1fr 1fr; }
+      .med .wide { grid-column: 1 / -1; }
+      .hide-sm { display: none !important; }
+      body.wa main { padding: 8px 0 12px; }
+      body.wa main .wrap { padding: 0 8px; }
+    }
+  </style>
+</head>
+<body>
+<div class="banner">Feature demo: runs only in your browser with fictional data. Nothing is sent to WhatsApp or saved on a server.</div>
+<header class="top"><div class="wrap" id="top"></div></header>
+<main><div class="wrap" id="app"></div></main>
+<div id="layer"></div>
+
+<script src="../plans.js"></script>
+<script>
+(function () {
+  "use strict";
+  var KEY = "recare-demo-v1";
+  var CLINIC = "Sanjeevani Family Clinic";
+  var EMERGENCY = "This is not an emergency service. In an emergency, call 112 or go to the nearest hospital immediately.";
+  var EMERGENCY_WORDS = ["emergency", "urgent", "chest pain", "heart attack", "can't breathe", "cannot breathe", "breathless", "unconscious", "fainted", "seizure", "stroke", "bleeding", "accident", "ambulance", "112"];
+  var SLOTS = ["10:00", "10:30", "11:00", "11:30", "12:00", "12:30", "17:00", "17:30", "18:00", "18:30", "19:00", "19:30"];
+  var ACCOUNTS = [
+    { email: "reception@sanjeevani.test", role: "reception", name: "Pooja Kale", title: "Receptionist", color: "#0f766e" },
+    { email: "dr.arjun@sanjeevani.test", role: "doctor", did: "d1", name: "Dr. Arjun Deshpande", title: "Doctor · General Physician", color: "#2563eb" },
+    { email: "dr.kavya@sanjeevani.test", role: "doctor", did: "d2", name: "Dr. Kavya Iyer", title: "Doctor · Pediatrician", color: "#7c3aed" },
+    { email: "admin@sanjeevani.test", role: "admin", name: "Neelam Shah", title: "Clinic Admin", color: "#b45309" }
+  ];
+  var PASSWORD = "Clinic@123";
+
+  // ---------- helpers ----------
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function dayKey(off) { var d = new Date(); d.setDate(d.getDate() + (off || 0)); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function fmtDate(k) {
+    if (k === dayKey(0)) return "Today";
+    if (k === dayKey(1)) return "Tomorrow";
+    var p = k.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+  }
+  function fmtTime(t) { var h = +t.slice(0, 2); return ((h + 11) % 12 + 1) + ":" + t.slice(3) + " " + (h < 12 ? "AM" : "PM"); }
+  function fmtClock(ms) { var d = new Date(ms); return fmtTime(pad(d.getHours()) + ":" + pad(d.getMinutes())); }
+  function rs(n) { return "₹" + Number(n).toLocaleString("en-IN"); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function first(name) { return name.split(" ")[0]; }
+
+  // ---------- state ----------
+  var S;
+  function seed() {
+    var t = dayKey(0), tm = dayKey(1);
+    var names = ["Asha Pawar", "Rahul Kulkarni", "Sneha Joshi", "Vikram Shinde", "Priya Nair", "Aarav Patil", "Meera Rao", "Kunal Desai", "Neha Gupta", "Sameer Khan"];
+    var s = {
+      v: 1, day: t, plan: "PRO", seq: { appt: 100, tok: 2, inv: 149, rx: 300, msg: 1 },
+      doctors: [
+        { id: "d1", name: "Dr. Arjun Deshpande", spec: "General Physician", fee: 500 },
+        { id: "d2", name: "Dr. Kavya Iyer", spec: "Pediatrician", fee: 600 },
+        { id: "d3", name: "Dr. Rohan Mehta", spec: "Dermatologist", fee: 700 }
+      ],
+      patients: names.map(function (n, i) { return { id: "p" + (i + 1), name: n, code: "SFC-000" + pad(i + 1), mobile: "+91 90000 001" + pad(i + 1), optOut: false }; }),
+      appts: [], rx: [], invoices: [], chats: {}, talk: {}, inbox: {}, feedback: [], session: null
+    };
+    S = s;
+    var a1 = addAppt("p2", "d1", t, "10:00", "DESK", "CLINIC"); a1.status = "COMPLETED"; a1.token = 1;
+    var a2 = addAppt("p3", "d1", t, "10:30", "WHATSAPP", "CLINIC"); a2.status = "WAITING"; a2.token = 2;
+    addAppt("p4", "d1", t, "11:30", "WHATSAPP", "CLINIC");
+    addAppt("p5", "d2", t, "11:00", "DESK", "CLINIC");
+    addAppt("p6", "d3", t, "12:00", "DESK", "CLINIC");
+    addAppt("p8", "d2", t, "17:30", "WHATSAPP", "ONLINE");
+    addAppt("p7", "d1", tm, "10:30", "WHATSAPP", "CLINIC");
+    addAppt("p10", "d3", tm, "18:00", "DESK", "CLINIC");
+    // Rahul: completed visit with prescription, bill and payment.
+    var rx = { id: "RX-" + (++s.seq.rx), apptId: a1.id, pid: "p2", did: "d1", date: t, vitals: "BP 122/80 · Temp 100.2 °F", diagnosis: "Viral fever",
+      meds: [{ name: "Paracetamol 650", dose: "650 mg", freq: "1-0-1", days: "3", note: "after food" }, { name: "Cetirizine", dose: "10 mg", freq: "0-0-1", days: "5", note: "" }], followUp: dayKey(7) };
+    s.rx.push(rx); a1.rxId = rx.id;
+    var inv = { id: "INV-SFC-000" + s.seq.inv, apptId: a1.id, pid: "p2", items: [{ d: "Consultation · Dr. Arjun Deshpande", a: 500 }], total: 500, paid: 500, method: "UPI", date: t };
+    s.invoices.push(inv); a1.invId = inv.id;
+    push("p2", { from: "bot", text: "Hello Rahul, your clinic appointment with Dr. Arjun Deshpande at " + CLINIC + " is confirmed for Today, 10:00 AM." });
+    push("p2", { from: "doctor", text: "Dr. Arjun Deshpande has issued your prescription. Tap the document to view it.", doc: { type: "rx", ref: rx.id } });
+    push("p2", { from: "bot", text: "Thank you for visiting " + CLINIC + " today, Rahul. Get well soon! Your follow-up is due on " + fmtDate(rx.followUp) + ".", buttons: [{ id: "fb:" + a1.id, title: "Rate your visit" }, { id: "menu", title: "Main menu" }] });
+    push("p2", { from: "bot", text: "Your bill " + inv.id + " for ₹500 is ready. Amount due: ₹500.", doc: { type: "bill", ref: inv.id } });
+    push("p2", { from: "bot", text: "We received ₹500 by UPI for bill " + inv.id + ". Your bill is fully paid. Thank you!" });
+    // Neha asked reception something.
+    push("p9", { from: "patient", text: "Hi, do you have Saturday evening slots with Dr. Kavya?" });
+    s.inbox.p9 = { at: Date.now(), unread: true };
+    s.session = null;
+    return s;
+  }
+  function load() {
+    try { var raw = localStorage.getItem(KEY); if (raw) { var s = JSON.parse(raw); if (s && s.v === 1 && s.day === dayKey(0)) { S = s; return; } } } catch (e) { /* storage blocked */ }
+    S = seed(); save();
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* in-memory only */ } }
+  window.addEventListener("storage", function (e) { if (e.key === KEY && e.newValue) { try { S = JSON.parse(e.newValue); render(); } catch (x) { /* ignore */ } } });
+
+  function P(id) { return S.patients.filter(function (p) { return p.id === id; })[0]; }
+  function D(id) { return S.doctors.filter(function (d) { return d.id === id; })[0]; }
+  function A(id) { return S.appts.filter(function (a) { return a.id === id; })[0]; }
+  function RX(id) { return S.rx.filter(function (r) { return r.id === id; })[0]; }
+  function INV(id) { return S.invoices.filter(function (r) { return r.id === id; })[0]; }
+  function addAppt(pid, did, date, time, source, kind) {
+    var a = { id: "A" + (++S.seq.appt), pid: pid, did: did, date: date, time: time, status: "BOOKED", source: source, kind: kind || "CLINIC", token: null, reminded: false };
+    S.appts.push(a); return a;
+  }
+  function push(pid, m) {
+    m.id = "m" + (S.seq.msg++); m.at = Date.now();
+    (S.chats[pid] = S.chats[pid] || []).push(m); return m;
+  }
+  // Clinic notifications respect STOP; bot replies to the patient's own message always go out.
+  function notify(pid, m) { var p = P(pid); if (p.optOut) return false; push(pid, m); return true; }
+  function freeSlots(did, date) {
+    return SLOTS.filter(function (t) {
+      // Demo: today's slots stay open at any hour so the full story works whenever it is shown.
+      return !S.appts.some(function (a) { return a.did === did && a.date === date && a.time === t && a.status !== "CANCELLED"; });
+    });
+  }
+  function hasFeature(f) {
+    var plans = (window.RECARE && window.RECARE.plans) || [];
+    var p = plans.filter(function (x) { return x.id === S.plan; })[0];
+    return !!p && p.features.indexOf(f) > -1;
+  }
+
+  // ---------- bot (deterministic, no AI, no medical advice) ----------
+  var MENU = [
+    { id: "m:book", title: "Book appointment" }, { id: "m:upcoming", title: "My appointments" },
+    { id: "m:rx", title: "My prescriptions" }, { id: "m:bills", title: "My bills" }, { id: "m:talk", title: "Talk to clinic" }
+  ];
+  var MENU_BTN = { id: "menu", title: "Main menu" };
+  function bot(pid, text, buttons, extra) { var m = { from: "bot", text: text, buttons: buttons || [] }; if (extra) m.doc = extra; return push(pid, m); }
+  function menu(pid) { bot(pid, "Namaste! This is " + CLINIC + " on WhatsApp.\nHow can we help you today?", MENU); }
+  function upcoming(pid) {
+    var t = dayKey(0);
+    return S.appts.filter(function (a) { return a.pid === pid && a.date >= t && (a.status === "BOOKED" || a.status === "WAITING"); })
+      .sort(function (x, y) { return (x.date + x.time).localeCompare(y.date + y.time); });
+  }
+  function patientSays(pid, input) {
+    var p = P(pid);
+    push(pid, { from: "patient", text: input.title || input.text });
+    if (input.id) return onButton(pid, input.id);
+    var text = (input.text || "").trim(), low = text.toLowerCase();
+    if (low === "stop") { p.optOut = true; return bot(pid, "You have unsubscribed from clinic messages. You will not receive reminders or updates. Reply START anytime to subscribe again."); }
+    if (low === "start") { p.optOut = false; return bot(pid, "Welcome back! You will receive appointment updates, prescriptions and bills on WhatsApp again. Reply STOP anytime to unsubscribe.", [MENU_BTN]); }
+    if (p.optOut) return bot(pid, "You are unsubscribed from clinic messages. Reply START to subscribe again.");
+    if (EMERGENCY_WORDS.some(function (w) { return low.indexOf(w) > -1; })) return bot(pid, "🚨 " + EMERGENCY, [{ id: "m:talk", title: "Talk to clinic" }, MENU_BTN]);
+    if (S.talk[pid]) {
+      S.talk[pid] = false; S.inbox[pid] = { at: Date.now(), unread: true };
+      return bot(pid, "Thanks! The clinic team has your message and will reply here.", [MENU_BTN]);
+    }
+    if (/^(hi|hello|hey|menu|namaste|hii+)\b/.test(low)) return menu(pid);
+    bot(pid, "Sorry, I can only help with the options below. I can't give medical advice. For a medical question, choose Talk to clinic.", MENU);
+  }
+  function onButton(pid, id) {
+    var p = P(pid), parts = id.split(":");
+    if (p.optOut) return bot(pid, "You are unsubscribed from clinic messages. Reply START to subscribe again.");
+    if (id === "menu") return menu(pid);
+    if (id === "m:book") {
+      return bot(pid, "Which doctor would you like to see?", S.doctors.map(function (d) { return { id: "bk:d:" + d.id, title: d.name + " · " + d.spec }; }));
+    }
+    if (parts[0] === "bk" && parts[1] === "d") {
+      var did = parts[2], days = [0, 1, 2, 3].map(dayKey).filter(function (k) { return freeSlots(did, k).length; }).slice(0, 3);
+      if (!days.length) return bot(pid, "Sorry, no free times in the next few days.", [MENU_BTN]);
+      return bot(pid, "Choose a date for " + D(did).name + ":", days.map(function (k) { return { id: "bk:t:" + did + ":" + k, title: fmtDate(k) + (k === dayKey(0) || k === dayKey(1) ? ", " + k.slice(8) + " " + monthOf(k) : "") }; }));
+    }
+    if (parts[0] === "bk" && parts[1] === "t") {
+      var slots = freeSlots(parts[2], parts[3]).slice(0, 6);
+      if (!slots.length) return bot(pid, "That day just filled up. Please choose another date.", [{ id: "bk:d:" + parts[2], title: "Choose another date" }]);
+      return bot(pid, "Pick a time on " + fmtDate(parts[3]) + ":", slots.map(function (t) { return { id: "bk:k:" + parts[2] + ":" + parts[3] + ":" + t.replace(":", "") , title: fmtTime(t) }; }));
+    }
+    if (parts[0] === "bk" && parts[1] === "k") {
+      var base = parts[2] + ":" + parts[3] + ":" + parts[4];
+      var opts = [{ id: "bk:c:" + base + ":CLINIC", title: "Visit the clinic" }];
+      if (hasFeature("onlineConsult")) opts.push({ id: "bk:c:" + base + ":ONLINE", title: "Online consultation" });
+      return bot(pid, "How would you like to consult?", opts);
+    }
+    if (parts[0] === "bk" && parts[1] === "c") {
+      var tm = parts[4].slice(0, 2) + ":" + parts[4].slice(2);
+      return bot(pid, "Please confirm:\n" + D(parts[2]).name + "\n" + fmtDate(parts[3]) + ", " + fmtTime(tm) + "\n" + (parts[5] === "ONLINE" ? "Online consultation" : "Clinic visit") + " · Fee " + rs(D(parts[2]).fee),
+        [{ id: "bk:ok:" + parts.slice(2).join(":"), title: "Confirm booking" }, { id: "m:book", title: "Change" }]);
+    }
+    if (parts[0] === "bk" && parts[1] === "ok") {
+      var t2 = parts[4].slice(0, 2) + ":" + parts[4].slice(2);
+      if (freeSlots(parts[2], parts[3]).indexOf(t2) < 0) return bot(pid, "Sorry, that time was just taken. Please pick another.", [{ id: "bk:t:" + parts[2] + ":" + parts[3], title: "See free times" }]);
+      var a = addAppt(pid, parts[2], parts[3], t2, "WHATSAPP", parts[5]);
+      return bot(pid, "Booked! Hello " + first(p.name) + ", your " + (a.kind === "ONLINE" ? "online" : "clinic") + " appointment with " + D(a.did).name + " at " + CLINIC + " is confirmed for " + fmtDate(a.date) + ", " + fmtTime(a.time) + "." + (a.kind === "ONLINE" ? "\nThe join link will be shared before the visit." : ""),
+        [{ id: "cx:" + a.id, title: "Cancel" }, MENU_BTN]);
+    }
+    if (id === "m:upcoming") {
+      var up = upcoming(pid);
+      if (!up.length) return bot(pid, "You have no upcoming appointments.", [{ id: "m:book", title: "Book appointment" }, MENU_BTN]);
+      return bot(pid, "Your upcoming appointments:\n" + up.map(function (a) { return "• " + fmtDate(a.date) + ", " + fmtTime(a.time) + " with " + D(a.did).name + (a.token ? " (token " + a.token + ")" : ""); }).join("\n"),
+        up.filter(function (a) { return a.status === "BOOKED"; }).slice(0, 2).map(function (a) { return { id: "cx:" + a.id, title: "Cancel " + fmtDate(a.date) + " " + fmtTime(a.time) }; }).concat([MENU_BTN]));
+    }
+    if (parts[0] === "cx") {
+      var c = A(parts[1]);
+      if (!c || c.pid !== pid || c.status !== "BOOKED") return bot(pid, "This appointment can no longer be cancelled here. Please contact the clinic.", [MENU_BTN]);
+      c.status = "CANCELLED";
+      return bot(pid, "Hello " + first(p.name) + ", your appointment with " + D(c.did).name + " on " + fmtDate(c.date) + ", " + fmtTime(c.time) + " has been cancelled.", [{ id: "m:book", title: "Book again" }, MENU_BTN]);
+    }
+    if (parts[0] === "ap" && parts[1] === "ok") { var r = A(parts[2]); if (r) r.confirmed = true; return bot(pid, "Thank you, your appointment is confirmed. See you soon!", [MENU_BTN]); }
+    if (id === "m:rx") {
+      var list = S.rx.filter(function (x) { return x.pid === pid; });
+      if (!list.length) return bot(pid, "You have no prescriptions yet.", [MENU_BTN]);
+      list.forEach(function (x) { bot(pid, "Prescription from " + D(x.did).name + " · " + fmtDate(x.date), [], { type: "rx", ref: x.id }); });
+      return;
+    }
+    if (id === "m:bills") {
+      var bills = S.invoices.filter(function (x) { return x.pid === pid; });
+      if (!bills.length) return bot(pid, "You have no bills yet.", [MENU_BTN]);
+      bills.forEach(function (x) { bot(pid, "Bill " + x.id + " · " + rs(x.total) + (x.paid >= x.total ? " · Paid" : " · Due " + rs(x.total - x.paid)), [], { type: "bill", ref: x.id }); });
+      return;
+    }
+    if (id === "m:talk") {
+      S.talk[pid] = true;
+      return bot(pid, "Please type your message. The clinic team will reply here. I can't give medical advice. In an emergency, call 112 or go to the nearest hospital.");
+    }
+    if (parts[0] === "fb" && parts.length === 2) return bot(pid, "How was your visit?", [{ id: "fb:5:" + parts[1], title: "Excellent" }, { id: "fb:3:" + parts[1], title: "Okay" }, { id: "fb:1:" + parts[1], title: "Not good" }]);
+    if (parts[0] === "fb") { S.feedback.push({ pid: pid, rating: +parts[1], at: Date.now() }); return bot(pid, "Thank you for your feedback!", [MENU_BTN]); }
+    menu(pid);
+  }
+  function monthOf(k) { var p = k.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString("en-IN", { month: "short" }); }
+
+  // ---------- UI state ----------
+  var ui = { tab: "today", waPid: "p1", meds: [], billFor: null, inboxPid: null, adminTab: "plan" };
+  function go(role) { S.session = role ? { role: role.role, name: role.name, title: role.title, did: role.did || null, email: role.email } : null; save(); ui.tab = role && role.role === "doctor" ? "queue" : "today"; render(); window.scrollTo(0, 0); }
+  function toast(msg) {
+    var el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); el.textContent = msg;
+    document.body.appendChild(el); setTimeout(function () { el.remove(); }, 2600);
+  }
+
+  // ---------- render ----------
+  var app = document.getElementById("app"), top = document.getElementById("top"), layer = document.getElementById("layer");
+  var LOGO = '<svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2563EB"/><path d="M24.2 11.2A9.4 9.4 0 1 0 25.4 17" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M26.6 7.6 24.6 12.4 19.8 10.6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 11.2v9.6M11.2 16h9.6" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>';
+
+  function render() {
+    var s = S.session, view = location.hash === "#whatsapp" ? "wa" : s ? s.role : "login";
+    document.body.classList.toggle("wa", view === "wa");
+    top.innerHTML = '<a class="logo" href="#" data-act="home">' + LOGO + "<span><b>Re</b>Care</span></a>" + '<span class="pill">Demo</span><span class="spacer"></span>' +
+      (view === "wa" ? '<span class="who hide-sm">Patient on WhatsApp</span>' : s ? '<span class="who"><strong>' + esc(s.name) + "</strong>" + esc(s.title) + "</span>" : "") +
+      (view !== "login" ? '<button class="btn small" data-act="logout">' + (view === "wa" ? "Back" : "Sign out") + "</button>" : '<button class="btn small" data-act="reset">Reset demo</button>');
+    if (view === "wa") return renderWA();
+    if (view === "login") return renderLogin();
+    if (view === "reception") return renderReception();
+    if (view === "doctor") return renderDoctor();
+    if (view === "admin") return renderAdmin();
+  }
+
+  function renderLogin() {
+    app.innerHTML = '<div class="login">' +
+      '<h1 style="text-align:center">Sign in to your clinic</h1><p class="sub" style="text-align:center">Tap a demo account, or type it in. Password: <strong>' + PASSWORD + "</strong></p>" +
+      '<form class="card grid" id="loginForm" autocomplete="off">' +
+      '<label class="f">Email<input class="i" name="email" type="email" inputmode="email" placeholder="reception@sanjeevani.test" required></label>' +
+      '<label class="f">Password<input class="i" name="password" type="password" placeholder="Clinic@123" required></label>' +
+      '<button class="btn primary" type="submit">Sign in</button></form>' +
+      '<h2 style="margin-top:20px">Demo accounts</h2><div class="list">' +
+      ACCOUNTS.map(function (a, i) {
+        return '<button class="acct" data-act="acct" data-i="' + i + '"><span class="ic" style="background:' + a.color + '">' + esc(a.name.replace("Dr. ", "").split(" ").map(function (w) { return w[0]; }).join("").slice(0, 2)) + '</span><span class="tx"><b>' + esc(a.title) + "</b><span>" + esc(a.email) + "</span></span></button>";
+      }).join("") +
+      '<button class="acct" data-act="wa"><span class="ic" style="background:#00a884">WA</span><span class="tx"><b>Patient · WhatsApp simulator</b><span>No login. Book, cancel, get prescriptions and bills</span></span></button>' +
+      "</div>" +
+      '<div class="card" style="margin-top:16px"><h2>Try this story</h2><ol class="note" style="margin:0;padding-left:18px;line-height:1.7">' +
+      "<li>Patient: book with Dr. Arjun on WhatsApp.</li><li>Reception: the booking appears; check the patient in.</li><li>Doctor: call the patient, write a prescription, complete.</li><li>Patient: prescription and thank-you arrive on WhatsApp.</li><li>Reception: create the bill and record payment.</li></ol>" +
+      '<p class="note" style="margin-bottom:0">On a laptop, open the simulator and a panel in two tabs: they update each other live.</p></div></div>';
+    document.getElementById("loginForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var f = e.target, em = f.email.value.trim().toLowerCase(), pw = f.password.value;
+      var acc = ACCOUNTS.filter(function (a) { return a.email === em; })[0];
+      if (!acc || pw !== PASSWORD) return toast("Wrong email or password. Use a demo account below.");
+      go(acc);
+    });
+  }
+
+  // ----- WhatsApp -----
+  function renderWA() {
+    var pid = ui.waPid, p = P(pid), msgs = S.chats[pid] || [];
+    var lastBtn = null;
+    for (var i = msgs.length - 1; i >= 0; i--) { if (msgs[i].from !== "patient" && msgs[i].buttons && msgs[i].buttons.length) { lastBtn = msgs[i].id; break; } if (msgs[i].from === "patient") break; }
+    var html = "", prevDay = "";
+    msgs.forEach(function (m) {
+      var dk = new Date(m.at).toDateString();
+      if (dk !== prevDay) { html += '<div class="day">' + (dk === new Date().toDateString() ? "Today" : esc(new Date(m.at).toLocaleDateString("en-IN"))) + "</div>"; prevDay = dk; }
+      var mine = m.from === "patient";
+      html += '<div class="bub' + (mine ? " me" : "") + '">' +
+        (!mine ? '<div class="who2">' + ({ bot: "Clinic assistant", staff: "Clinic reception", doctor: "Your doctor" }[m.from] || "Clinic") + "</div>" : "") +
+        (m.doc ? '<button class="doc" data-act="doc" data-type="' + m.doc.type + '" data-ref="' + esc(m.doc.ref) + '"><span class="pdf">PDF</span><span><b>' + (m.doc.type === "rx" ? "Prescription.pdf" : "Bill.pdf") + "</b><small>Tap to open</small></span></button>" : "") +
+        '<div class="txt">' + esc(m.text) + "</div>" +
+        '<div class="meta">' + fmtClock(m.at) + (mine ? '<span class="tick">✓✓</span>' : "") + "</div>" +
+        (m.buttons || []).map(function (b) { return '<button class="bt" data-act="btn" data-id="' + esc(b.id) + '" data-title="' + esc(b.title) + '"' + (m.id !== lastBtn ? " disabled" : "") + ">" + esc(b.title) + "</button>"; }).join("") +
+        "</div>";
+    });
+    if (!msgs.length) html = '<div class="day" style="margin-top:40%">No messages yet. Tap “Hi” to start.</div>';
+    app.innerHTML = '<div class="wa-layout">' +
+      '<aside class="wa-side grid"><div class="card"><h2>Patient phone</h2><p class="note" style="margin-top:0">You are chatting as a fictional patient. Change the patient from the top of the chat.</p>' +
+      '<p class="note">Try: <b>Hi</b> → Book appointment, then open the <a href="#" data-act="home">reception panel</a> to see it.</p>' +
+      '<p class="note">Type <b>STOP</b> to unsubscribe and <b>START</b> to come back. Type “chest pain” to see the emergency reply. The bot never gives medical advice.</p></div></aside>' +
+      '<section class="phone" aria-label="Patient phone">' +
+      '<div class="wa-head"><span class="wa-av"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6 6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/><path d="M8 15v1a6 6 0 0 0 6 6 6 6 0 0 0 6-6v-4"/><circle cx="20" cy="10" r="2"/></svg></span>' +
+      '<div style="flex:1;min-width:0"><div class="nm">' + CLINIC + '</div><div class="st">as ' + esc(p.name) + " · " + esc(p.mobile) + "</div></div>" +
+      '<select aria-label="Choose demo patient" id="waPick">' + S.patients.map(function (x) { return '<option value="' + x.id + '"' + (x.id === pid ? " selected" : "") + ">" + esc(x.name) + "</option>"; }).join("") + "</select></div>" +
+      (p.optOut ? '<div class="optout">Unsubscribed (STOP). The clinic cannot send updates. Reply START to subscribe.</div>' : "") +
+      '<div class="wa-body" id="waBody" aria-live="polite">' + html + "</div>" +
+      '<div class="wa-foot"><div class="chips">' +
+      [["Hi", "Hi"], ["Book appointment", "@m:book"], ["My appointments", "@m:upcoming"], ["My prescriptions", "@m:rx"], ["STOP", "STOP"], ["START", "START"], ["Emergency test", "I have chest pain"]].map(function (c) { return '<button class="chip" data-act="chip" data-v="' + esc(c[1]) + '">' + esc(c[0]) + "</button>"; }).join("") +
+      '</div><form class="wa-form" id="waForm"><input id="waText" placeholder="Type a message" aria-label="Message" maxlength="500" autocomplete="off"><button aria-label="Send" type="submit"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 20.5 21 12 3 3.5v7l12 1.5-12 1.5z"/></svg></button></form></div>' +
+      "</section></div>";
+    var body = document.getElementById("waBody"); body.scrollTop = body.scrollHeight;
+    document.getElementById("waPick").addEventListener("change", function (e) { ui.waPid = e.target.value; render(); });
+    document.getElementById("waForm").addEventListener("submit", function (e) {
+      e.preventDefault(); var v = document.getElementById("waText").value.trim(); if (!v) return;
+      patientSays(ui.waPid, { text: v }); save(); render(); var inp = document.getElementById("waText"); if (inp && window.innerWidth > 860) inp.focus();
+    });
+  }
+
+  // ----- Reception -----
+  function statusBadge(a) {
+    var m = { BOOKED: ["Booked", "b-booked"], WAITING: ["Waiting · token " + a.token, "b-waiting"], IN_CONSULTATION: ["With doctor", "b-consult"], COMPLETED: ["Completed", "b-done"], CANCELLED: ["Cancelled", "b-cancel"] }[a.status];
+    return '<span class="badge ' + m[1] + '">' + esc(m[0]) + "</span>";
+  }
+  function inboxUnread() { return Object.keys(S.inbox).filter(function (k) { return S.inbox[k].unread; }).length; }
+  function tabs(list, cur) {
+    return '<div class="tabs" role="tablist">' + list.map(function (t) { return '<button class="tab' + (t[0] === cur ? " on" : "") + '" role="tab" data-act="tab" data-tab="' + t[0] + '">' + t[1] + "</button>"; }).join("") + "</div>";
+  }
+  function renderReception() {
+    var t = dayKey(0), today = S.appts.filter(function (a) { return a.date === t; }).sort(function (x, y) { return x.time.localeCompare(y.time); });
+    var unread = inboxUnread();
+    var html = "<h1>Reception</h1><p class=\"sub\">" + CLINIC + " · " + new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" }) + "</p>" +
+      tabs([["today", "Today"], ["book", "New booking"], ["billing", "Billing"], ["inbox", "WhatsApp inbox" + (unread ? '<span class="count">' + unread + "</span>" : "")]], ui.tab);
+    if (ui.tab === "today") {
+      var waiting = today.filter(function (a) { return a.status === "WAITING"; }).length;
+      var done = today.filter(function (a) { return a.status === "COMPLETED"; }).length;
+      var collected = S.invoices.filter(function (i) { return i.date === t; }).reduce(function (s, i) { return s + i.paid; }, 0);
+      html += '<div class="grid g4" style="margin-bottom:16px">' + stat(today.filter(function (a) { return a.status !== "CANCELLED"; }).length, "Appointments today") + stat(waiting, "Waiting") + stat(done, "Completed") + stat(rs(collected), "Collected today") + "</div>";
+      html += '<div class="list">' + (today.length ? today.map(function (a) {
+        var p = P(a.pid), d = D(a.did), acts = "";
+        if (a.status === "BOOKED") acts = '<button class="btn small primary" data-act="checkin" data-id="' + a.id + '">Check in</button><button class="btn small" data-act="cancelA" data-id="' + a.id + '">Cancel</button>';
+        if (a.status === "COMPLETED" && !a.invId) acts = '<button class="btn small primary" data-act="bill" data-id="' + a.id + '">Create bill</button>';
+        if (a.invId) { var inv = INV(a.invId); acts = inv.paid < inv.total ? '<button class="btn small primary" data-act="pay" data-id="' + inv.id + '">Record payment</button>' : '<button class="btn small" data-act="doc" data-type="bill" data-ref="' + inv.id + '">View bill</button>'; }
+        return '<div class="row"><span class="time">' + fmtTime(a.time) + '</span><div class="main"><div class="t">' + esc(p.name) + ' <span class="m">' + esc(p.code) + "</span></div>" +
+          '<div class="m">' + esc(d.name) + (a.kind === "ONLINE" ? " · Online" : "") + "</div>" +
+          '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">' + statusBadge(a) + (a.source === "WHATSAPP" ? '<span class="badge b-wa">via WhatsApp</span>' : "") + "</div></div>" +
+          (acts ? '<div class="acts">' + acts + "</div>" : "") + "</div>";
+      }).join("") : '<div class="empty">No appointments today.</div>') + "</div>";
+      var tm = S.appts.filter(function (a) { return a.date === dayKey(1) && a.status === "BOOKED"; });
+      html += '<p class="note" style="margin-top:14px">Tomorrow: ' + tm.length + " booked. Medical details (diagnosis, prescriptions) are visible only to doctors.</p>";
+    }
+    if (ui.tab === "book") {
+      html += '<form class="card grid" id="bookForm" style="max-width:560px">' +
+        '<label class="f">Patient<select class="i" name="pid">' + S.patients.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + " · " + esc(p.code) + "</option>"; }).join("") + "</select></label>" +
+        '<label class="f">Doctor<select class="i" name="did" id="bookDoc">' + S.doctors.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + " · " + esc(d.spec) + "</option>"; }).join("") + "</select></label>" +
+        '<div class="grid g2"><label class="f">Date<select class="i" name="date" id="bookDate">' + [0, 1, 2, 3].map(function (o) { var k = dayKey(o); return '<option value="' + k + '">' + fmtDate(k) + (o > 1 ? "" : " · " + k.slice(8) + " " + monthOf(k)) + "</option>"; }).join("") + "</select></label>" +
+        '<label class="f">Time<select class="i" name="time" id="bookTime"></select></label></div>' +
+        '<button class="btn primary" type="submit">Book and send WhatsApp confirmation</button><p class="note" style="margin:0">Times already taken are hidden, so double booking is not possible.</p></form>';
+    }
+    if (ui.tab === "billing") {
+      var ready = S.appts.filter(function (a) { return a.status === "COMPLETED" && !a.invId; });
+      html += "<h2>Ready to bill</h2><div class=\"list\">" + (ready.length ? ready.map(function (a) {
+        return '<div class="row"><div class="main"><div class="t">' + esc(P(a.pid).name) + '</div><div class="m">' + esc(D(a.did).name) + " · " + fmtDate(a.date) + '</div></div><div class="acts"><button class="btn small primary" data-act="bill" data-id="' + a.id + '">Create bill</button></div></div>';
+      }).join("") : '<div class="empty">Nothing to bill. Completed visits appear here.</div>') + "</div>";
+      html += '<h2 style="margin-top:20px">Invoices</h2><div class="list">' + S.invoices.slice().reverse().map(function (i) {
+        var due = i.total - i.paid;
+        return '<div class="row"><div class="main"><div class="t">' + esc(i.id) + '</div><div class="m">' + esc(P(i.pid).name) + " · " + rs(i.total) + "</div></div>" +
+          '<span class="badge ' + (due ? "b-waiting" : "b-done") + '">' + (due ? "Due " + rs(due) : "Paid · " + esc(i.method)) + "</span>" +
+          '<div class="acts">' + (due ? '<button class="btn small primary" data-act="pay" data-id="' + i.id + '">Record payment</button>' : "") + '<button class="btn small" data-act="doc" data-type="bill" data-ref="' + i.id + '">View</button></div></div>';
+      }).join("") + "</div>";
+    }
+    if (ui.tab === "inbox") {
+      var threads = Object.keys(S.chats).sort(function (x, y) { return last(y).at - last(x).at; });
+      if (!ui.inboxPid || !S.chats[ui.inboxPid]) ui.inboxPid = threads[0];
+      html += '<div class="grid g2">' +
+        '<div class="list">' + threads.map(function (pid) {
+          var l = last(pid), ib = S.inbox[pid];
+          return '<button class="row" style="text-align:left;width:100%' + (pid === ui.inboxPid ? ";border-color:#93c5fd;background:#eff6ff" : "") + '" data-act="thread" data-pid="' + pid + '"><div class="main"><div class="t">' + esc(P(pid).name) + (ib && ib.unread ? '<span class="count">new</span>' : "") + '</div><div class="m" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(staffView(l)) + "</div></div></button>";
+        }).join("") + "</div>";
+      if (ui.inboxPid) {
+        var msgs = S.chats[ui.inboxPid];
+        html += '<div class="card"><h2>' + esc(P(ui.inboxPid).name) + '</h2><div class="phone" style="height:360px;min-height:0;border-width:0;border-radius:10px;box-shadow:none;max-width:none"><div class="wa-body">' +
+          msgs.slice(-12).map(function (m) { var mine = m.from !== "patient"; return '<div class="bub' + (mine ? " me" : "") + '"><div class="who2">' + (mine ? ({ bot: "Bot", staff: "Reception", doctor: "Doctor" }[m.from]) : "Patient") + '</div><div class="txt">' + esc(staffView(m)) + '</div><div class="meta">' + fmtClock(m.at) + "</div></div>"; }).join("") +
+          '</div></div><form class="wa-form" id="replyForm" style="margin-top:10px"><input id="replyText" class="i" style="border:1px solid var(--border)" placeholder="Reply as reception" maxlength="500" autocomplete="off"><button type="submit" aria-label="Send reply"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 20.5 21 12 3 3.5v7l12 1.5-12 1.5z"/></svg></button></form>' +
+          '<p class="note" style="margin-bottom:0">Prescriptions and other medical messages show as locked: reception cannot read them.</p></div>';
+        if (S.inbox[ui.inboxPid]) S.inbox[ui.inboxPid].unread = false;
+      }
+      html += "</div>";
+    }
+    app.innerHTML = html;
+    if (ui.tab === "book") {
+      var fill = function () {
+        var f = document.getElementById("bookForm"), sl = freeSlots(f.did.value, f.date.value);
+        document.getElementById("bookTime").innerHTML = sl.length ? sl.map(function (t) { return '<option value="' + t + '">' + fmtTime(t) + "</option>"; }).join("") : '<option value="">No free time</option>';
+      };
+      fill(); document.getElementById("bookDoc").addEventListener("change", fill); document.getElementById("bookDate").addEventListener("change", fill);
+      document.getElementById("bookForm").addEventListener("submit", function (e) {
+        e.preventDefault(); var f = e.target; if (!f.time.value) return toast("No free time on that day.");
+        var a = addAppt(f.pid.value, f.did.value, f.date.value, f.time.value, "DESK", "CLINIC"), p = P(a.pid);
+        var sent = notify(a.pid, { from: "bot", text: "Hello " + first(p.name) + ", your clinic appointment with " + D(a.did).name + " at " + CLINIC + " is confirmed for " + fmtDate(a.date) + ", " + fmtTime(a.time) + ".", buttons: [{ id: "cx:" + a.id, title: "Cancel" }, MENU_BTN] });
+        save(); ui.tab = "today"; render(); toast("Booked. " + (sent ? "WhatsApp confirmation sent." : "Patient has opted out of WhatsApp."));
+      });
+    }
+    if (ui.tab === "inbox" && ui.inboxPid) {
+      var b = app.querySelector(".wa-body"); if (b) b.scrollTop = b.scrollHeight;
+      document.getElementById("replyForm").addEventListener("submit", function (e) {
+        e.preventDefault(); var v = document.getElementById("replyText").value.trim(); if (!v) return;
+        if (!notify(ui.inboxPid, { from: "staff", text: v })) return toast("Patient has opted out (STOP).");
+        save(); render(); toast("Reply sent on WhatsApp.");
+      });
+      save();
+    }
+  }
+  function last(pid) { var c = S.chats[pid]; return c[c.length - 1]; }
+  function staffView(m) { return m.doc && m.doc.type === "rx" || m.from === "doctor" ? "🔒 Medical message (doctor only)" : m.text; }
+  function stat(n, l) { return '<div class="card stat"><div class="n">' + n + '</div><div class="l">' + esc(l) + "</div></div>"; }
+
+  // ----- Doctor -----
+  function renderDoctor() {
+    var did = S.session.did, d = D(did), t = dayKey(0);
+    var mine = S.appts.filter(function (a) { return a.did === did && a.date === t; }).sort(function (x, y) { return x.time.localeCompare(y.time); });
+    var current = mine.filter(function (a) { return a.status === "IN_CONSULTATION"; })[0];
+    var waiting = mine.filter(function (a) { return a.status === "WAITING"; }).sort(function (x, y) { return x.token - y.token; });
+    var done = mine.filter(function (a) { return a.status === "COMPLETED"; });
+    var revenue = S.invoices.filter(function (i) { var a = A(i.apptId); return a && a.did === did && i.date === t; }).reduce(function (s, i) { return s + i.paid; }, 0);
+    var html = "<h1>Good day, " + esc(d.name.replace("Dr. ", "Dr. ").split(" ").slice(0, 2).join(" ")) + "</h1><p class=\"sub\">" + esc(d.spec) + " · " + CLINIC + "</p>";
+    if (current) {
+      var p = P(current.pid), hist = S.rx.filter(function (r) { return r.pid === p.id; });
+      if (!ui.meds.length) ui.meds = [{ name: "", dose: "", freq: "1-0-1", days: "3", note: "after food" }];
+      html += '<div class="card" style="margin-bottom:14px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="flex:1;min-width:0"><div class="note">Consultation · token ' + current.token + '</div><h2 style="margin:2px 0 0;font-size:18px">' + esc(p.name) + '</h2><div class="note">' + esc(p.code) + " · " + esc(p.mobile) + "</div></div>" + '<span class="lock">Doctor only</span></div>' +
+        (hist.length ? '<p class="note">Past visits: ' + hist.map(function (r) { return esc(fmtDate(r.date) + " · " + r.diagnosis); }).join(", ") + "</p>" : '<p class="note">First visit.</p>') + "</div>" +
+        '<form class="grid" id="consultForm"><div class="card grid"><h2 style="margin:0">Vitals and diagnosis</h2><div class="grid g2"><label class="f">BP<input class="i" name="bp" placeholder="120/80"></label><label class="f">Temperature °F<input class="i" name="temp" placeholder="98.6" inputmode="decimal"></label></div>' +
+        '<label class="f">Diagnosis<input class="i" name="diagnosis" placeholder="e.g. Viral fever" required></label><label class="f">Notes<textarea class="i" name="notes" placeholder="Private to doctors"></textarea></label></div>' +
+        '<div class="card grid"><h2 style="margin:0">Prescription</h2><div class="grid" id="meds">' + ui.meds.map(function (m, i) {
+          return '<div class="med"><label class="f wide">Medicine<input class="i" data-med="' + i + '" data-k="name" value="' + esc(m.name) + '" placeholder="Paracetamol 650"></label><label class="f">Dose<input class="i" data-med="' + i + '" data-k="dose" value="' + esc(m.dose) + '" placeholder="650 mg"></label>' +
+            '<label class="f">When<select class="i" data-med="' + i + '" data-k="freq">' + ["1-0-1", "1-1-1", "1-0-0", "0-0-1", "SOS"].map(function (f) { return "<option" + (f === m.freq ? " selected" : "") + ">" + f + "</option>"; }).join("") + "</select></label>" +
+            '<label class="f">Days<input class="i" data-med="' + i + '" data-k="days" value="' + esc(m.days) + '" inputmode="numeric"></label>' +
+            '<button type="button" class="btn small ghost" data-act="rmMed" data-i="' + i + '" aria-label="Remove medicine">Remove</button></div>';
+        }).join("") + '</div><button type="button" class="btn small" data-act="addMed" style="justify-self:start">+ Add medicine</button>' +
+        '<label class="f">Follow-up<select class="i" name="fu"><option value="">No follow-up</option><option value="7">In 7 days</option><option value="14">In 14 days</option></select></label></div>' +
+        '<button class="btn primary" type="submit">Issue prescription and complete visit</button><p class="note" style="margin:0">The patient gets the prescription PDF and a thank-you on WhatsApp. Issued prescriptions cannot be edited.</p></form>';
+    } else {
+      html += '<div class="grid g3" style="margin-bottom:16px">' + stat(waiting.length, "Waiting now") + stat(done.length, "Seen today") + stat(rs(revenue), "My collection today") + "</div>";
+      html += '<div class="card" style="margin-bottom:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><h2 style="margin:0">Live queue</h2><p class="note" style="margin:2px 0 0">' + (waiting.length ? "Next: token " + waiting[0].token + " · " + esc(P(waiting[0].pid).name) : "No one waiting. Reception checks patients in.") + "</p></div>" +
+        '<button class="btn primary" data-act="callNext"' + (waiting.length ? "" : " disabled") + ">Call next patient</button></div>";
+      html += '<div class="list">' + (mine.length ? mine.map(function (a) {
+        return '<div class="row"><span class="time">' + fmtTime(a.time) + '</span><div class="main"><div class="t">' + esc(P(a.pid).name) + '</div><div style="margin-top:4px">' + statusBadge(a) + "</div></div>" +
+          (a.rxId ? '<div class="acts"><button class="btn small" data-act="doc" data-type="rx" data-ref="' + a.rxId + '">Prescription</button></div>' : "") + "</div>";
+      }).join("") : '<div class="empty">No appointments today.</div>') + "</div>";
+    }
+    app.innerHTML = html;
+    var cf = document.getElementById("consultForm");
+    if (cf) {
+      cf.addEventListener("input", function (e) { var i = e.target.getAttribute("data-med"); if (i != null) ui.meds[+i][e.target.getAttribute("data-k")] = e.target.value; });
+      cf.addEventListener("change", function (e) { var i = e.target.getAttribute("data-med"); if (i != null) ui.meds[+i][e.target.getAttribute("data-k")] = e.target.value; });
+      cf.addEventListener("submit", function (e) {
+        e.preventDefault(); var f = e.target, meds = ui.meds.filter(function (m) { return m.name.trim(); });
+        if (!meds.length) return toast("Add at least one medicine.");
+        var a = current, p = P(a.pid);
+        var rx = { id: "RX-" + (++S.seq.rx), apptId: a.id, pid: a.pid, did: did, date: t, vitals: [f.bp.value && "BP " + f.bp.value, f.temp.value && "Temp " + f.temp.value + " °F"].filter(Boolean).join(" · "), diagnosis: f.diagnosis.value.trim(), meds: meds, followUp: f.fu.value ? dayKey(+f.fu.value) : null };
+        S.rx.push(rx); a.rxId = rx.id; a.status = "COMPLETED"; ui.meds = [];
+        notify(a.pid, { from: "doctor", text: d.name + " has issued your prescription. Tap the document to view it.", doc: { type: "rx", ref: rx.id } });
+        notify(a.pid, { from: "bot", text: "Thank you for visiting " + CLINIC + " today, " + first(p.name) + ". Get well soon!" + (rx.followUp ? " Your follow-up is due on " + fmtDate(rx.followUp) + "." : ""), buttons: [{ id: "fb:" + a.id, title: "Rate your visit" }, MENU_BTN] });
+        save(); render(); window.scrollTo(0, 0); toast("Prescription issued. Sent to the patient on WhatsApp.");
+      });
+    }
+  }
+
+  // ----- Admin -----
+  function renderAdmin() {
+    var data = window.RECARE || { plans: [], coreFeatures: [], features: {} };
+    var html = "<h1>Clinic admin</h1><p class=\"sub\">" + CLINIC + "</p>" + tabs([["plan", "Plan"], ["reports", "Reports"], ["reminders", "Reminders"]], ui.adminTab);
+    if (ui.adminTab === "plan") {
+      var plan = data.plans.filter(function (p) { return p.id === S.plan; })[0] || data.plans[0];
+      html += '<div class="plans">' + data.plans.map(function (p) {
+        return '<button class="plan' + (p.id === S.plan ? " on" : "") + '" data-act="plan" data-id="' + p.id + '"><b style="font-size:16px">' + esc(p.name) + "</b>" + (p.recommended ? ' <span class="pill">Popular</span>' : "") +
+          '<div class="note" style="margin-top:4px">' + esc(p.tagline) + '</div><div style="margin-top:8px;font-weight:600">' + (p.doctorLimit == null ? "Unlimited doctors" : "Up to " + p.doctorLimit + " doctor" + (p.doctorLimit === 1 ? "" : "s")) + '</div><div class="note">' + esc(data.priceTbd || "Pricing coming soon") + "</div></button>";
+      }).join("") + "</div>";
+      if (plan) {
+        html += '<div class="card" style="margin-top:14px"><h2>' + esc(plan.name) + ' includes</h2><div class="grid g2"><div>' + data.coreFeatures.map(function (f) { return '<div class="feat"><span class="y">✓</span><span>' + esc(f) + "</span></div>"; }).join("") + "</div><div>" +
+          Object.keys(data.features).map(function (k) { var on = plan.features.indexOf(k) > -1, ft = data.features[k]; return '<div class="feat"><span class="' + (on ? "y" : "n") + '">' + (on ? "✓" : "–") + "</span><span" + (on ? "" : ' style="color:#94a3b8"') + ">" + esc(ft.label || k) + (ft.comingSoon ? ' <span class="badge">Coming soon</span>' : "") + "</span></div>"; }).join("") + "</div></div>" +
+          '<p class="note" style="margin-bottom:0">WhatsApp is in every plan. ' + (hasFeature("onlineConsult") ? "Online consultations are on: the bot offers them when booking." : "Online consultations are off in this plan: the bot offers clinic visits only.") + "</p></div>";
+      }
+    }
+    if (ui.adminTab === "reports") {
+      var t = dayKey(0), all = S.appts.filter(function (a) { return a.status !== "CANCELLED"; });
+      var wa = all.filter(function (a) { return a.source === "WHATSAPP"; }).length, desk = all.length - wa;
+      var collected = S.invoices.reduce(function (s, i) { return s + i.paid; }, 0), due = S.invoices.reduce(function (s, i) { return s + i.total - i.paid; }, 0);
+      var fb = S.feedback.length ? (S.feedback.reduce(function (s, f) { return s + f.rating; }, 0) / S.feedback.length).toFixed(1) + " / 5" : "–";
+      html += '<div class="grid g4" style="margin-bottom:14px">' + stat(all.filter(function (a) { return a.date === t; }).length, "Appointments today") + stat(rs(collected), "Collected") + stat(rs(due), "Due") + stat(fb, "Feedback") + "</div>";
+      html += '<div class="card"><h2>Bookings by source</h2>' + [["WhatsApp bot", wa, "#00a884"], ["Reception desk", desk, "#2563eb"]].map(function (r) {
+        var pct = all.length ? Math.round(r[1] / all.length * 100) : 0;
+        return '<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;font-size:13px"><span>' + r[0] + "</span><b>" + r[1] + " · " + pct + '%</b></div><div style="background:#f1f5f9;border-radius:4px;margin-top:4px"><div class="bar" style="width:' + pct + "%;background:" + r[2] + '"></div></div></div>';
+      }).join("") + "</div>";
+      html += '<div class="card" style="margin-top:14px"><h2>Doctors today</h2>' + S.doctors.map(function (d) {
+        var n = S.appts.filter(function (a) { return a.did === d.id && a.date === t && a.status !== "CANCELLED"; }).length;
+        return '<div class="feat" style="justify-content:space-between"><span>' + esc(d.name) + ' <span class="note">' + esc(d.spec) + "</span></span><b>" + n + "</b></div>";
+      }).join("") + "</div>";
+    }
+    if (ui.adminTab === "reminders") {
+      var due2 = S.appts.filter(function (a) { return a.date === dayKey(1) && a.status === "BOOKED" && !a.reminded; });
+      html += '<div class="card"><h2>Appointment reminders</h2><p class="note">In the real app this runs every 15 minutes. Each reminder is sent once (no duplicates). Patients who replied STOP are skipped.</p>' +
+        '<p><b>' + due2.length + "</b> reminder" + (due2.length === 1 ? "" : "s") + " due for tomorrow's appointments.</p>" +
+        '<button class="btn primary" data-act="remind">Run reminders now</button></div>';
+    }
+    app.innerHTML = html;
+  }
+
+  // ---------- documents ----------
+  function openDoc(type, ref) {
+    var html = "";
+    if (type === "rx") {
+      var r = RX(ref); if (!r) return; var p = P(r.pid), d = D(r.did);
+      html = '<div class="paper"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><h3>' + CLINIC + '</h3><div class="note">Pune · +91 20 0000 0000</div></div><div style="text-align:right"><b>' + esc(d.name) + '</b><div class="note">' + esc(d.spec) + "</div></div></div><hr>" +
+        "<div><b>Patient:</b> " + esc(p.name) + " (" + esc(p.code) + ")<br><b>Date:</b> " + esc(fmtDate(r.date)) + " · " + esc(r.id) + (r.vitals ? "<br><b>Vitals:</b> " + esc(r.vitals) : "") + "<br><b>Diagnosis:</b> " + esc(r.diagnosis) + "</div>" +
+        "<table><thead><tr><th>Medicine</th><th>Dose</th><th>When</th><th class=\"r\">Days</th></tr></thead><tbody>" + r.meds.map(function (m) { return "<tr><td>" + esc(m.name) + (m.note ? ' <span class="note">' + esc(m.note) + "</span>" : "") + "</td><td>" + esc(m.dose) + "</td><td>" + esc(m.freq) + '</td><td class="r">' + esc(m.days) + "</td></tr>"; }).join("") + "</tbody></table>" +
+        (r.followUp ? "<p><b>Follow-up:</b> " + esc(fmtDate(r.followUp)) + "</p>" : "") + '<p class="note">Digitally issued by ' + esc(d.name) + ". Demo document, fictional data.</p></div>";
+      show("Prescription.pdf", html);
+    } else {
+      var i = INV(ref); if (!i) return;
+      html = '<div class="paper"><h3>' + CLINIC + '</h3><div class="note">Bill ' + esc(i.id) + " · " + esc(fmtDate(i.date)) + "</div><p><b>Patient:</b> " + esc(P(i.pid).name) + "</p>" +
+        '<table><thead><tr><th>Item</th><th class="r">Amount</th></tr></thead><tbody>' + i.items.map(function (it) { return "<tr><td>" + esc(it.d) + '</td><td class="r">' + rs(it.a) + "</td></tr>"; }).join("") +
+        '<tr><th>Total</th><th class="r">' + rs(i.total) + '</th></tr><tr><td>Paid' + (i.method ? " (" + esc(i.method) + ")" : "") + '</td><td class="r">' + rs(i.paid) + '</td></tr><tr><th>Balance</th><th class="r">' + rs(i.total - i.paid) + "</th></tr></tbody></table>" +
+        '<p class="note">Demo document, fictional data.</p></div>';
+      show("Bill.pdf", html);
+    }
+  }
+  function show(title, body, onOk) {
+    layer.innerHTML = '<div class="modal" data-act="close"><div class="box" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="hd"><b style="flex:1">' + esc(title) + '</b><button class="btn small" data-act="print">Print</button><button class="btn small" data-act="close">Close</button></div><div class="bd">' + body + "</div></div></div>";
+    if (onOk) onOk(layer);
+  }
+  function billDialog(apptId) {
+    var a = A(apptId), d = D(a.did), p = P(a.pid);
+    layer.innerHTML = '<div class="modal" data-act="close"><div class="box" role="dialog" aria-modal="true" aria-label="Create bill"><div class="hd"><b style="flex:1">Create bill · ' + esc(p.name) + '</b><button class="btn small" data-act="close">Close</button></div><form class="bd grid" id="billForm">' +
+      '<div class="row" style="box-shadow:none"><div class="main"><div class="t">Consultation</div><div class="m">' + esc(d.name) + '</div></div><b>' + rs(d.fee) + "</b></div>" +
+      '<div class="grid g2"><label class="f">Extra item (optional)<input class="i" name="item" placeholder="Dressing"></label><label class="f">Amount ₹<input class="i" name="amt" inputmode="numeric" placeholder="0"></label></div>' +
+      '<label class="f">Discount ₹<input class="i" name="disc" inputmode="numeric" placeholder="0"></label>' +
+      '<button class="btn primary" type="submit">Create invoice and send on WhatsApp</button></form></div></div>';
+    document.getElementById("billForm").addEventListener("submit", function (e) {
+      e.preventDefault(); var f = e.target, items = [{ d: "Consultation · " + d.name, a: d.fee }];
+      var amt = Math.max(0, parseInt(f.amt.value, 10) || 0), disc = Math.max(0, parseInt(f.disc.value, 10) || 0);
+      if (f.item.value.trim() && amt) items.push({ d: f.item.value.trim().slice(0, 60), a: amt });
+      var sum = items.reduce(function (s, x) { return s + x.a; }, 0); disc = Math.min(disc, sum); if (disc) items.push({ d: "Discount", a: -disc });
+      var inv = { id: "INV-SFC-000" + (++S.seq.inv), apptId: a.id, pid: a.pid, items: items, total: sum - disc, paid: 0, method: null, date: dayKey(0) };
+      S.invoices.push(inv); a.invId = inv.id;
+      notify(a.pid, { from: "bot", text: "Your bill " + inv.id + " for " + rs(inv.total) + " is ready. Amount due: " + rs(inv.total) + ".", doc: { type: "bill", ref: inv.id }, buttons: [MENU_BTN] });
+      save(); layer.innerHTML = ""; render(); payDialog(inv.id);
+    });
+  }
+  function payDialog(invId) {
+    var i = INV(invId), due = i.total - i.paid;
+    layer.innerHTML = '<div class="modal" data-act="close"><div class="box" role="dialog" aria-modal="true" aria-label="Record payment"><div class="hd"><b style="flex:1">Record payment · ' + esc(i.id) + '</b><button class="btn small" data-act="close">Close</button></div><form class="bd grid" id="payForm">' +
+      '<p style="margin:0">Amount due: <b>' + rs(due) + "</b></p>" +
+      '<label class="f">Amount ₹<input class="i" name="amt" inputmode="numeric" value="' + due + '"></label>' +
+      '<label class="f">Method<select class="i" name="method"><option>UPI</option><option>Cash</option><option>Card</option></select></label>' +
+      '<button class="btn primary" type="submit">Record payment</button><p class="note" style="margin:0">Payment cannot be more than the balance.</p></form></div></div>';
+    document.getElementById("payForm").addEventListener("submit", function (e) {
+      e.preventDefault(); var f = e.target, amt = parseInt(f.amt.value, 10) || 0;
+      if (amt <= 0 || amt > due) return toast("Enter an amount between ₹1 and " + rs(due) + ".");
+      i.paid += amt; i.method = f.method.value;
+      notify(i.pid, { from: "bot", text: "We received " + rs(amt) + " by " + i.method + " for bill " + i.id + ". " + (i.paid >= i.total ? "Your bill is fully paid." : "Balance: " + rs(i.total - i.paid) + ".") + " Thank you!" });
+      save(); layer.innerHTML = ""; render(); toast("Payment recorded. Receipt sent on WhatsApp.");
+    });
+  }
+
+  // ---------- events ----------
+  document.addEventListener("click", function (e) {
+    var el = e.target.closest("[data-act]"); if (!el) return;
+    var act = el.getAttribute("data-act");
+    if (act === "close") { if (el.classList.contains("modal") && e.target !== el) return; layer.innerHTML = ""; return; }
+    e.preventDefault();
+    if (act === "home") { if (location.hash) history.replaceState(null, "", location.pathname); render(); return; }
+    if (act === "print") return window.print();
+    if (act === "acct") return go(ACCOUNTS[+el.getAttribute("data-i")]);
+    if (act === "wa") { location.hash = "whatsapp"; return; }
+    if (act === "logout") { if (location.hash === "#whatsapp") { history.replaceState(null, "", location.pathname); render(); return; } return go(null); }
+    if (act === "reset") { if (confirm("Reset the demo data?")) { S = seed(); save(); render(); toast("Demo data reset."); } return; }
+    if (act === "tab") { if (S.session.role === "admin") ui.adminTab = el.getAttribute("data-tab"); else ui.tab = el.getAttribute("data-tab"); return render(); }
+    if (act === "btn") { patientSays(ui.waPid, { id: el.getAttribute("data-id"), title: el.getAttribute("data-title") }); save(); return render(); }
+    if (act === "chip") { var v = el.getAttribute("data-v"); patientSays(ui.waPid, v[0] === "@" ? { id: v.slice(1), title: el.textContent } : { text: v }); save(); return render(); }
+    if (act === "doc") return openDoc(el.getAttribute("data-type"), el.getAttribute("data-ref"));
+    if (act === "checkin") {
+      var a = A(el.getAttribute("data-id")); if (a.date !== dayKey(0)) return toast("Only today's patients can be checked in.");
+      a.status = "WAITING"; a.token = ++S.seq.tok; save(); render(); return toast("Checked in. Token " + a.token + ". The doctor's queue is updated.");
+    }
+    if (act === "cancelA") {
+      var c = A(el.getAttribute("data-id")); c.status = "CANCELLED";
+      notify(c.pid, { from: "bot", text: "Hello " + first(P(c.pid).name) + ", your appointment with " + D(c.did).name + " on " + fmtDate(c.date) + ", " + fmtTime(c.time) + " has been cancelled.", buttons: [{ id: "m:book", title: "Book again" }, MENU_BTN] });
+      save(); render(); return toast("Appointment cancelled. Patient informed on WhatsApp.");
+    }
+    if (act === "bill") return billDialog(el.getAttribute("data-id"));
+    if (act === "pay") return payDialog(el.getAttribute("data-id"));
+    if (act === "thread") { ui.inboxPid = el.getAttribute("data-pid"); return render(); }
+    if (act === "callNext") {
+      var did = S.session.did, next = S.appts.filter(function (x) { return x.did === did && x.date === dayKey(0) && x.status === "WAITING"; }).sort(function (x, y) { return x.token - y.token; })[0];
+      if (next) { next.status = "IN_CONSULTATION"; ui.meds = []; save(); render(); window.scrollTo(0, 0); }
+      return;
+    }
+    if (act === "addMed") { ui.meds.push({ name: "", dose: "", freq: "1-0-1", days: "5", note: "" }); return keepForm(); }
+    if (act === "rmMed") { ui.meds.splice(+el.getAttribute("data-i"), 1); if (!ui.meds.length) ui.meds.push({ name: "", dose: "", freq: "1-0-1", days: "3", note: "" }); return keepForm(); }
+    if (act === "plan") { S.plan = el.getAttribute("data-id"); save(); render(); return toast("Plan switched to " + el.textContent.trim().split(" ")[0] + " (demo)."); }
+    if (act === "remind") {
+      var due = S.appts.filter(function (x) { return x.date === dayKey(1) && x.status === "BOOKED" && !x.reminded; }), sent = 0;
+      due.forEach(function (x) {
+        x.reminded = true;
+        if (notify(x.pid, { from: "bot", text: "Reminder: you have an appointment with " + D(x.did).name + " at " + CLINIC + " tomorrow, " + fmtTime(x.time) + ". Please confirm.", buttons: [{ id: "ap:ok:" + x.id, title: "Confirm" }, { id: "cx:" + x.id, title: "Cancel" }] })) sent++;
+      });
+      save(); render(); return toast(sent ? sent + " reminder" + (sent === 1 ? "" : "s") + " sent on WhatsApp." : "Nothing new to send. Each reminder goes only once.");
+    }
+  });
+  // Re-render the consultation form without losing typed vitals/diagnosis.
+  function keepForm() {
+    var f = document.getElementById("consultForm"), keep = {};
+    if (f) ["bp", "temp", "diagnosis", "notes", "fu"].forEach(function (n) { keep[n] = f[n].value; });
+    render(); f = document.getElementById("consultForm");
+    if (f) Object.keys(keep).forEach(function (n) { f[n].value = keep[n]; });
+  }
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") layer.innerHTML = ""; });
+  window.addEventListener("hashchange", render);
+
+  load(); render();
+})();
+</script>
+</body>
+</html>
