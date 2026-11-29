@@ -121,8 +121,13 @@ export function WhatsAppSimulator({
   const choose = (id: string) =>
     startSwitch(async () => {
       const res = await simSelectPatientAction(id);
-      if (!res.ok) toast.error(res.error);
-      else router.refresh();
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      router.refresh();
+      // On phones the chat sits above the patient list; bring it into view.
+      window.scrollTo({ top: 0, behavior: "smooth" });
     });
 
   const filtered = useMemo(() => {
@@ -143,7 +148,7 @@ export function WhatsAppSimulator({
       </div>
 
       <div className="mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[320px_1fr]">
-        <aside className="space-y-4">
+        <aside id="demo-patients" className="scroll-mt-4 space-y-4">
           <div className="rounded-lg border bg-card p-4 shadow-card">
             <p className="text-sm font-semibold">Play as a patient</p>
             <p className="mt-1 text-xs text-muted-foreground">Choose a fictional demo patient. This window acts as their phone.</p>
@@ -191,8 +196,8 @@ export function WhatsAppSimulator({
           </div>
         </aside>
 
-        <section aria-label="Patient phone" className="flex justify-center">
-          <div className="flex h-[min(780px,calc(100vh-7rem))] w-full max-w-[420px] flex-col overflow-hidden rounded-[2rem] border-8 border-slate-900 bg-[#efeae2] shadow-xl">
+        <section aria-label="Patient phone" className={cn("flex justify-center", selected && "max-lg:order-first")}>
+          <div className="flex h-[min(780px,calc(100dvh-7rem))] w-full max-w-[420px] flex-col overflow-hidden rounded-[2rem] border-8 border-slate-900 bg-[#efeae2] shadow-xl max-lg:h-[calc(100dvh-6.5rem)] max-lg:min-h-[480px] max-lg:rounded-2xl max-lg:border-4">
             <header className="flex items-center gap-3 bg-[#075e54] px-4 py-3 text-white">
               <span className="flex size-9 items-center justify-center rounded-full bg-white/15">
                 <Stethoscope className="size-4" />
@@ -203,7 +208,16 @@ export function WhatsAppSimulator({
                   {selected ? `Chatting as ${selected.fullName} · ${formatMobile(selected.mobile)}` : "Choose a patient to start"}
                 </p>
               </div>
-              <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-medium tracking-wide uppercase">Simulator</span>
+              <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-medium tracking-wide uppercase max-lg:hidden">Simulator</span>
+              {selected ? (
+                <button
+                  type="button"
+                  onClick={() => document.getElementById("demo-patients")?.scrollIntoView({ behavior: "smooth" })}
+                  className="shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium hover:bg-white/25 lg:hidden"
+                >
+                  Change patient
+                </button>
+              ) : null}
             </header>
 
             {optedOut ? (
@@ -214,7 +228,7 @@ export function WhatsAppSimulator({
               {!selected ? (
                 <div className="mt-24 flex flex-col items-center text-center text-sm text-slate-600">
                   <Smartphone className="mb-2 size-8" />
-                  Choose a demo patient on the left.
+                  Choose a demo patient to start.
                 </div>
               ) : !chat?.messages.length ? (
                 <div className="mt-24 text-center text-sm text-slate-600">No messages yet. Say “Hi” to start.</div>
