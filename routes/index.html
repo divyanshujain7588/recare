@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ReCare hosting routes</title>
+  <meta name="description" content="ReCare for real clinics: Route 1 (managed Google Cloud) and Route 2 (lowest cost), compared." />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#2563EB" />
+  <link rel="icon" href="../icon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #2563eb; --primary-soft: #eff6ff; --bg: #f8fafc; --card: #ffffff; --text: #0f172a;
+      --muted: #64748b; --border: #e2e8f0; --green: #15803d; --green-soft: #f0fdf4;
+      --amber: #b45309; --amber-soft: #fffbeb; --red: #b91c1c; --red-soft: #fef2f2;
+      --r2: #0f766e; --r2-soft: #f0fdfa;
+      --radius: 10px; --shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.05);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    a { color: var(--primary); }
+    .deck { height: 100vh; overflow-y: auto; scroll-snap-type: y mandatory; }
+    .slide { min-height: 100vh; scroll-snap-align: start; display: flex; align-items: center; padding: 64px 16px 80px; border-bottom: 1px solid var(--border); }
+    .inner { width: 100%; max-width: 1040px; margin: 0 auto; }
+    .kicker { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--primary); margin: 0 0 8px; }
+    h1 { font-size: 46px; line-height: 1.08; letter-spacing: -0.02em; margin: 0 0 14px; }
+    h2 { font-size: 32px; letter-spacing: -0.015em; margin: 0 0 10px; }
+    h3 { margin: 0 0 6px; font-size: 16px; }
+    .lead { font-size: 18px; color: var(--muted); margin: 0 0 26px; max-width: 720px; }
+    .muted { color: var(--muted); }
+    .small { font-size: 13px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; margin-bottom: 36px; }
+    .brand b { color: var(--primary); }
+    .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); }
+    .card.r1 { border-top: 4px solid var(--primary); }
+    .card.r2 { border-top: 4px solid var(--r2); }
+    .stat { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+    .stat small { font-size: 15px; font-weight: 500; color: var(--muted); }
+    .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: #1d4ed8; white-space: nowrap; }
+    .tag.r2 { background: var(--r2-soft); color: var(--r2); }
+    .tag.yes { background: var(--green-soft); color: var(--green); }
+    .tag.no { background: var(--red-soft); color: var(--red); }
+    .tag.mid { background: var(--amber-soft); color: var(--amber); }
+    table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); font-size: 14px; }
+    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: #f1f5f9; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; }
+    td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    tr.total td { font-weight: 700; background: var(--primary-soft); }
+    tr.total.r2 td { background: var(--r2-soft); }
+    tr.sub td { font-weight: 600; }
+    tr:last-child td { border-bottom: 0; }
+    .table-wrap { overflow-x: auto; border-radius: var(--radius); }
+    ul.clean { margin: 0; padding-left: 18px; }
+    ul.clean li { margin: 6px 0; }
+    .bars { display: grid; gap: 14px; }
+    .bar-row { display: grid; grid-template-columns: 220px 1fr 140px; gap: 14px; align-items: center; font-size: 14px; }
+    .bar-track { height: 16px; background: #f1f5f9; border-radius: 4px; position: relative; }
+    .bar-low, .bar-high { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+    .callout { background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--amber); border-radius: var(--radius); padding: 14px 16px; font-size: 14px; }
+    nav.ctrl { position: fixed; right: 16px; bottom: 16px; display: flex; gap: 8px; align-items: center; z-index: 5; background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 6px 8px; box-shadow: var(--shadow); }
+    nav.ctrl button { border: 0; background: var(--primary-soft); color: #1d4ed8; width: 34px; height: 34px; border-radius: 999px; font-size: 16px; cursor: pointer; font-weight: 700; }
+    nav.ctrl button:hover { background: #dbeafe; }
+    nav.ctrl span { font-size: 12px; color: var(--muted); min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+    @media (max-width: 860px) {
+      .deck { height: auto; overflow: visible; scroll-snap-type: none; }
+      .slide { min-height: auto; padding: 48px 16px; }
+      h1 { font-size: 34px; } h2 { font-size: 26px; }
+      .grid2 { grid-template-columns: 1fr; }
+      .bar-row { grid-template-columns: 1fr; gap: 4px; }
+      nav.ctrl { display: none; }
+    }
+    @media print {
+      .deck { height: auto; overflow: visible; }
+      .slide { min-height: auto; page-break-after: always; border: 0; padding: 32px 0; }
+      nav.ctrl { display: none; }
+    }
+  </style>
+</head>
+<body>
+<main class="deck" id="deck">
+
+  <!-- 1. Title -->
+  <section class="slide">
+    <div class="inner">
+      <div class="brand"><img src="../icon.svg" alt="" width="34" height="34" /><span><b>Re</b>Care</span></div>
+      <p class="kicker">For real clinics · estimates · November 2026</p>
+      <h1>Two ways to run ReCare</h1>
+      <p class="lead">Route 1 gives the full product on managed Google Cloud. Route 2 is the lowest cost: fewer automatic WhatsApp features, same clinic software.
+        Amounts in rupees, including 18% GST and a domain.</p>
+      <div class="grid2">
+        <div class="card r1">
+          <span class="tag">Route 1 · Full</span>
+          <div class="stat">₹1,500–2,550 <small>/ month</small></div>
+          <div class="muted small">≈ ₹18,000–30,000 a year · data in India (Mumbai) · full WhatsApp bot</div>
+        </div>
+        <div class="card r2">
+          <span class="tag r2">Route 2 · Lowest cost</span>
+          <div class="stat">₹450–660 <small>/ month</small></div>
+          <div class="muted small">≈ ₹5,500–7,900 a year · data in USA · WhatsApp mostly by one click from reception</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Side by side -->
+  <section class="slide">
+    <div class="inner">
+      <p class="kicker">At a glance</p>
+      <h2>Route 1 vs Route 2</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th></th><th>Route 1 · Full</th><th>Route 2 · Lowest cost</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Monthly cost</strong></td><td><strong>₹1,500–2,550</strong></td><td><strong>₹450–660</strong></td></tr>
+            <tr><td><strong>Yearly cost</strong></td><td>₹18,000–30,000</td><td>₹5,500–7,900</td></tr>
+            <tr><td>Server</td><td>Cloud Run (Google runs it, scales up and down)</td><td>One small always-free Google VM</td></tr>
+            <tr><td>Database</td><td>Cloud SQL PostgreSQL, automatic backups</td><td>SQLite file on the VM disk, nightly backup copy</td></tr>
+            <tr><td>Where the data lives</td><td><span class="tag yes">India (Mumbai)</span></td><td><span class="tag mid">USA</span></td></tr>
+            <tr><td>WhatsApp</td><td>Full bot: patients book themselves, all messages automatic</td><td>Reception sends with one click; optional 2 automatic messages</td></tr>
+            <tr><td>Speed</td><td>Fast</td><td>A little slower (≈ 0.25 s per click)</td></tr>
+            <tr><td>Upkeep</td><td>Google handles backups and database updates</td><td>We handle server updates and check backups</td></tr>
+            <tr><td>How many clinics</td><td>Many; grows by upgrading the database</td><td>About 5–10 small clinics</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Bars -->
+  <section class="slide">
+    <div class="inner">
+      <p class="kicker">Monthly cost, one clinic</p>
+      <h2>Route 2 costs about a quarter of Route 1</h2>
+      <p class="lead">Dark part = lowest estimate, light part = highest estimate.</p>
+      <div class="card">
+        <div class="bars" id="bars"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Route 1 detail -->
+  <section class="slide">
+    <div class="inner">
+      <p class="kicker" >Route 1 · full</p>
+      <h2>Managed Google Cloud in Mumbai</h2>
+      <p class="lead">The app runs on Cloud Run and sleeps when idle. The managed database is most of the bill.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Item</th><th class="num">Per month</th><th class="num">Per year</th></tr></thead>
+          <tbody>
+            <tr><td>Cloud Run, Build, Registry, Secrets, Scheduler</td><td class="num">₹0–100</td><td class="num">₹0–1,200</td></tr>
+            <tr><td>Cloud SQL PostgreSQL, smallest machine (Mumbai)</td><td class="num">₹800–1,400</td><td class="num">₹9,600–16,800</td></tr>
+            <tr><td>Database storage 10 GB + backups</td><td class="num">₹200–300</td><td class="num">₹2,400–3,600</td></tr>
+            <tr><td>GST 18%</td><td class="num">₹180–324</td><td class="num">₹2,160–3,888</td></tr>
+            <tr class="sub"><td>Google Cloud total</td><td class="num">₹1,180–2,124</td><td class="num">₹14,160–25,488</td></tr>
+            <tr><td>Domain</td><td class="num">₹70–125</td><td class="num">₹800–1,500</td></tr>
+            <tr><td>WhatsApp, ~2,000 automatic messages, incl. GST</td><td class="num">≈ ₹270</td><td class="num">≈ ₹3,250</td></tr>
+            <tr class="total"><td>Route 1 total</td><td class="num">≈ ₹1,500–2,550</td><td class="num">≈ ₹18,000–30,000</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted small" style="margin-top:12px">Before going live: switch the database to PostgreSQL (one-time) and get WhatsApp Business approval from Meta.</p>
+    </div>
+  </section>
+
+  <!-- 5. Route 2 detail -->
+  <section class="slide">
+    <div class="inner">
+      <p class="kicker" style="color:var(--r2)">Route 2 · lowest cost</p>
+      <h2>One free server, no paid database</h2>
+      <p class="lead">Google gives one small VM free for ever (USA regions). The whole app and its database run on it. The only real bill is the server's public IP address.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Item</th><th class="num">Per month</th><th class="num">Per year</th></tr></thead>
+          <tbody>
+            <tr><td>Server: always-free e2-micro VM, 30 GB disk</td><td class="num">₹0</td><td class="num">₹0</td></tr>
+            <tr><td>Database: SQLite on the same disk</td><td class="num">₹0</td><td class="num">₹0</td></tr>
+            <tr><td>Public IP address (≈ $3.65), incl. GST</td><td class="num">≈ ₹380</td><td class="num">≈ ₹4,550</td></tr>
+            <tr><td>Nightly backup to Cloud Storage (5 GB free)</td><td class="num">₹0–20</td><td class="num">₹0–240</td></tr>
+            <tr><td>Domain</td><td class="num">₹70–125</td><td class="num">₹800–1,500</td></tr>
+            <tr class="total r2"><td>Route 2 total (no automatic WhatsApp)</td><td class="num">≈ ₹450–525</td><td class="num">≈ ₹5,500–6,300</td></tr>
+            <tr><td>Optional: 2 automatic messages (booking confirmation, prescription), ~1,000 a month, incl. GST</td><td class="num">+ ≈ ₹135</td><td class="num">+ ≈ ₹1,600</td></tr>
+            <tr class="total r2"><td>Route 2 with 2 automatic messages</td><td class="num">≈ ₹600–660</td><td class="num">≈ ₹7,100–7,900</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted small" style="margin-top:12px">Only one free VM per billing account. If the account already uses it for another app, this becomes ≈ ₹600–700 more a month.</p>
+    </div>
+  </section>
+
+  <!-- 6. Features -->
+  <section class="slide">
+    <div class="inner">
+      <p class="kicker">What clinics get</p>
+      <h2>Same clinic software, less automatic WhatsApp</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Feature</th><th>Route 1</th><th>Route 2</th></tr></thead>
+          <tbody>
+            <tr><td>Patients, appointments, queue, doctor panel</td><td><span class="tag yes">Yes</span></td><td><span class="tag yes">Yes</span></td></tr>
+            <tr><td>Prescriptions with PDF, billing, payments</td><td><span class="tag yes">Yes</span></td><td><span class="tag yes">Yes</span></td></tr>
+            <tr><td>Reports, Basic / Pro / Pro Max plans</td><td><span class="tag yes">Yes</span></td><td><span class="tag yes">Yes</span></td></tr>
+            <tr><td>Patient books on WhatsApp by themselves (bot)</td><td><span class="tag yes">Yes</span></td><td><span class="tag no">No</span> reception books</td></tr>
+            <tr><td>Booking confirmation and prescription on WhatsApp</td><td><span class="tag yes">Automatic</span></td><td><span class="tag mid">Optional</span> +₹135 a month</td></tr>
+            <tr><td>Reminders, thank-you, bill on WhatsApp</td><td><span class="tag yes">Automatic</span></td><td><span class="tag mid">One click</span> by reception</td></tr>
+            <tr><td>Patient chat inbox in the clinic panel</td><td><span class="tag yes">Yes</span></td><td><span class="tag no">No</span> uses the clinic's WhatsApp app</td></tr>
+            <tr><td>Data stored in India</td><td><span class="tag yes">Yes</span></td><td><span class="tag no">No</span> USA</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted small" style="margin-top:12px">"One click" opens WhatsApp with the message already written; reception presses send. This button is a small addition still to be built.</p>
+    </div>
+  </section>
+
+  <!-- 7. Growth -->
+  <section class="slide">
+    <div class="inner">
+      <p class="kicker">As we add clinics</p>
+      <h2>Cost per clinic</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Clinics</th><th class="num">Route 1 / month</th><th class="num">Route 1 per clinic</th><th class="num">Route 2 / month</th><th class="num">Route 2 per clinic</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td class="num">₹1,500–2,550</td><td class="num">₹1,500–2,550</td><td class="num">₹600–660</td><td class="num">₹600–660</td></tr>
+            <tr><td>5</td><td class="num">₹2,600–3,600</td><td class="num">₹520–720</td><td class="num">₹1,125–1,200</td><td class="num">₹225–240</td></tr>
+            <tr><td>10</td><td class="num">₹5,800–7,350</td><td class="num">₹580–735</td><td class="num" colspan="2" style="text-align:center">Move to Route 1</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted small" style="margin-top:12px">Route 1: ~2,000 automatic messages per clinic; bigger database at 10 clinics. Route 2: 2 automatic messages (~1,000 a month) per clinic.</p>
+    </div>
+  </section>
+
+  <!-- 8. Recommendation -->
+  <section class="slide">
+    <div class="inner">
+      <p class="kicker">Recommendation</p>
+      <h2>Start on Route 2, move to Route 1 as we grow</h2>
+      <div class="grid2">
+        <div class="card r2">
+          <span class="tag r2">First 1–5 clinics</span>
+          <h3 style="margin-top:10px">Route 2 with 2 automatic messages</h3>
+          <p class="muted small">≈ ₹600–660 a month. Lowest cost while we find clients. No database change needed: the app already runs on SQLite.</p>
+        </div>
+        <div class="card r1">
+          <span class="tag">Switch when</span>
+          <h3 style="margin-top:10px">Move to Route 1</h3>
+          <ul class="clean small muted">
+            <li>More than 5–10 clinics, or</li>
+            <li>A clinic wants its data in India, or</li>
+            <li>Clinics want the full WhatsApp bot</li>
+          </ul>
+          <p class="muted small">Moving the data is a one-time job.</p>
+        </div>
+      </div>
+      <div class="callout" style="margin-top:16px">
+        <strong>Approvals needed:</strong> Google Cloud spend (management), the domain name, and for WhatsApp, business verification with Meta.
+        Nothing is deployed and no paid resource has been created yet.
+      </div>
+    </div>
+  </section>
+
+  <!-- 9. Sources -->
+  <section class="slide">
+    <div class="inner">
+      <p class="kicker">Assumptions and sources</p>
+      <h2>How these numbers were made</h2>
+      <div class="grid2">
+        <div class="card">
+          <h3>Assumptions</h3>
+          <ul class="clean small">
+            <li>₹88 per US$; 18% GST on Google Cloud and WhatsApp</li>
+            <li>Route 1 in asia-south1 (Mumbai); Route 2 in a US region (free VM)</li>
+            <li>One clinic ≈ 500 patients a month</li>
+            <li>WhatsApp utility message ₹0.115 (Meta India)</li>
+            <li>Google charges ≈ $0.005 an hour for a VM's public IP since 2024; one Google page says the free VM's IP is free, so confirm before deciding</li>
+            <li>Estimates, not quotes. Prices change.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Sources (checked November 2026)</h3>
+          <ul class="clean small">
+            <li><a href="https://cloud.google.com/run/pricing" rel="noopener">Cloud Run pricing</a></li>
+            <li><a href="https://cloud.google.com/sql/pricing" rel="noopener">Cloud SQL pricing</a></li>
+            <li><a href="https://www.bytebase.com/dbcost/cloudsql/instance/db-f1-micro/" rel="noopener">Bytebase: db-f1-micro by region</a></li>
+            <li><a href="https://cloud.google.com/free/docs/compute-getting-started" rel="noopener">Compute Engine free tier</a></li>
+            <li><a href="https://cloud.google.com/vpc/pricing-announce-external-ips" rel="noopener">External IP price change (2024)</a></li>
+            <li><a href="https://developers.facebook.com/docs/whatsapp/pricing" rel="noopener">Meta: WhatsApp Business pricing</a></li>
+            <li><a href="https://myoperator.com/blog/whatsapp-business-api-pricing-india-2026" rel="noopener">MyOperator: WhatsApp pricing India 2026</a></li>
+          </ul>
+        </div>
+      </div>
+      <p class="muted small" style="margin-top:24px">ReCare by HouseofTech Innovation · <a href="../">Product page</a> · <a href="../costs/">All cost routes</a></p>
+    </div>
+  </section>
+</main>
+
+<nav class="ctrl" aria-label="Slides">
+  <button type="button" id="prev" aria-label="Previous slide">‹</button>
+  <span id="count">1 / 9</span>
+  <button type="button" id="next" aria-label="Next slide">›</button>
+</nav>
+
+<script>
+  (function () {
+    var rows = [
+      ["Route 1 · Full", 1500, 2550, "#2563eb", "#bfdbfe"],
+      ["Route 2 + 2 messages", 600, 660, "#0f766e", "#99f6e4"],
+      ["Route 2 · no automatic WhatsApp", 450, 525, "#0f766e", "#99f6e4"],
+    ];
+    var max = 2600;
+    var fmt = function (n) { return "₹" + n.toLocaleString("en-IN"); };
+    document.getElementById("bars").innerHTML = rows.map(function (r) {
+      return '<div class="bar-row"><span>' + r[0] + '</span>' +
+        '<span class="bar-track" role="img" aria-label="' + r[0] + ": " + fmt(r[1]) + " to " + fmt(r[2]) + ' per month">' +
+        '<span class="bar-high" style="background:' + r[4] + ';width:' + (r[2] / max * 100) + '%"></span>' +
+        '<span class="bar-low" style="background:' + r[3] + ';width:' + (r[1] / max * 100) + '%"></span></span>' +
+        '<span class="muted" style="text-align:right;font-variant-numeric:tabular-nums">' + fmt(r[1]) + "–" + fmt(r[2]) + "</span></div>";
+    }).join("");
+
+    var deck = document.getElementById("deck");
+    var slides = Array.prototype.slice.call(document.querySelectorAll(".slide"));
+    var count = document.getElementById("count");
+    function current() {
+      var top = deck.scrollTop, best = 0;
+      slides.forEach(function (s, i) { if (Math.abs(s.offsetTop - top) < Math.abs(slides[best].offsetTop - top)) best = i; });
+      return best;
+    }
+    function go(i) {
+      i = Math.max(0, Math.min(slides.length - 1, i));
+      deck.scrollTo({ top: slides[i].offsetTop, behavior: "smooth" });
+    }
+    deck.addEventListener("scroll", function () { count.textContent = (current() + 1) + " / " + slides.length; });
+    document.getElementById("prev").addEventListener("click", function () { go(current() - 1); });
+    document.getElementById("next").addEventListener("click", function () { go(current() + 1); });
+    document.addEventListener("keydown", function (e) {
+      if (["ArrowDown", "ArrowRight", "PageDown", " "].indexOf(e.key) > -1) { e.preventDefault(); go(current() + 1); }
+      if (["ArrowUp", "ArrowLeft", "PageUp"].indexOf(e.key) > -1) { e.preventDefault(); go(current() - 1); }
+    });
+  })();
+</script>
+</body>
+</html>
