@@ -79,6 +79,26 @@
       .slide { min-height: auto; page-break-after: always; border: 0; padding: 32px 0; }
       nav.ctrl { display: none; }
     }
+    @media (max-width: 640px) {
+      .table-wrap { overflow: visible; }
+      table, tbody, tr, td { display: block; width: 100%; }
+      thead { display: none; }
+      table { border: 0; background: transparent; box-shadow: none; border-radius: 0; overflow: visible; }
+      tr { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); margin: 0 0 10px; padding: 10px 14px; box-shadow: var(--shadow); }
+      tr:last-child { margin-bottom: 0; }
+      td, tr:last-child td { border: 0; padding: 5px 0; display: flex; justify-content: space-between; align-items: baseline; gap: 14px; text-align: right; }
+      td.num { white-space: normal; text-align: right; }
+      td:first-child, tr:last-child td:first-child { display: block; text-align: left; font-weight: 600; padding: 0 0 8px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
+      td::before { content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 500; text-align: left; flex: 0 0 auto; max-width: 50%; }
+      td:first-child::before { content: none; }
+      tr.total, tr.total.r2 { background: var(--primary-soft); border-color: #bfdbfe; }
+      tr.total.r2 { background: var(--r2-soft, var(--primary-soft)); }
+      tr.total td, tr.total.r2 td { background: transparent; }
+      table.plain tr { display: flex; justify-content: space-between; gap: 14px; margin: 0; padding: 8px 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; box-shadow: none; background: transparent; }
+      table.plain tr:last-child { border-bottom: 0; }
+      table.plain td:first-child, table.plain tr:last-child td:first-child { border: 0; padding: 0; margin: 0; font-weight: 500; text-align: left; }
+      table.plain td { padding: 0; width: auto; }
+    }
   </style>
 </head>
 <body>
@@ -226,9 +246,9 @@
         <table>
           <thead><tr><th>Clinics</th><th class="num">Route 1 / month</th><th class="num">Route 1 per clinic</th><th class="num">Route 2 / month</th><th class="num">Route 2 per clinic</th></tr></thead>
           <tbody>
-            <tr><td>1</td><td class="num">₹1,500–2,550</td><td class="num">₹1,500–2,550</td><td class="num">₹600–660</td><td class="num">₹600–660</td></tr>
-            <tr><td>5</td><td class="num">₹2,600–3,600</td><td class="num">₹520–720</td><td class="num">₹1,125–1,200</td><td class="num">₹225–240</td></tr>
-            <tr><td>10</td><td class="num">₹5,800–7,350</td><td class="num">₹580–735</td><td class="num" colspan="2" style="text-align:center">Move to Route 1</td></tr>
+            <tr><td>1 clinic</td><td class="num">₹1,500–2,550</td><td class="num">₹1,500–2,550</td><td class="num">₹600–660</td><td class="num">₹600–660</td></tr>
+            <tr><td>5 clinics</td><td class="num">₹2,600–3,600</td><td class="num">₹520–720</td><td class="num">₹1,125–1,200</td><td class="num">₹225–240</td></tr>
+            <tr><td>10 clinics</td><td class="num">₹5,800–7,350</td><td class="num">₹580–735</td><td class="num" colspan="2" style="text-align:center">Move to Route 1</td></tr>
           </tbody>
         </table>
       </div>
@@ -343,6 +363,20 @@
       if (["ArrowUp", "ArrowLeft", "PageUp"].indexOf(e.key) > -1) { e.preventDefault(); go(current() - 1); }
     });
   })();
+</script>
+<script>
+  // Phone view: label each cell with its column header so rows can stack as cards.
+  document.querySelectorAll("table").forEach(function (t) {
+    if (!t.querySelector("thead")) t.classList.add("plain");
+    var heads = Array.prototype.map.call(t.querySelectorAll("thead th"), function (th) { return th.textContent.trim(); });
+    t.querySelectorAll("tbody tr").forEach(function (tr) {
+      var col = 0;
+      Array.prototype.forEach.call(tr.children, function (td) {
+        if (heads[col]) td.setAttribute("data-label", heads[col]);
+        col += td.colSpan || 1;
+      });
+    });
+  });
 </script>
 </body>
 </html>
