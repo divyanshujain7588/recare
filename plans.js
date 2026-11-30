@@ -12,11 +12,10 @@ window.RECARE = {
     {
       "id": "PRO",
       "name": "Pro",
-      "tagline": "For growing clinics: follow-ups, online visits and reports.",
+      "tagline": "For growing clinics: online visits, doctor answers and reports.",
       "price": null,
       "doctorLimit": 5,
       "features": [
-        "followUps",
         "onlineConsult",
         "doctorEscalation",
         "reports",
@@ -31,7 +30,6 @@ window.RECARE = {
       "price": null,
       "doctorLimit": null,
       "features": [
-        "followUps",
         "onlineConsult",
         "doctorEscalation",
         "reports",
@@ -50,15 +48,13 @@ window.RECARE = {
     "Digital prescriptions with PDF",
     "Billing, invoices and cash / UPI / card payments",
     "WhatsApp bot: patients book, reschedule and cancel",
+    "Bill made automatically when the doctor completes the visit",
+    "Follow-up list, with a WhatsApp reminder 2 days before the follow-up date",
     "WhatsApp: thank-you, prescription and bill sent to the patient",
     "WhatsApp appointment and medicine reminders",
     "WhatsApp chat inbox for the clinic team"
   ],
   "features": {
-    "followUps": {
-      "label": "Follow-up management",
-      "description": "Follow-up list for reception, WhatsApp follow-up reminders with one-tap booking"
-    },
     "onlineConsult": {
       "label": "Online consultations",
       "description": "Audio, video or chat visits with meeting links"
