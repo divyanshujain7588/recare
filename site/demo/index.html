@@ -80,6 +80,9 @@
     if (s === "icon-sm") base = base.replace(" rounded-lg", "");
     var sz = SIZE[s || "default"];
     if (extra && /(^| )h-(\d|\[)/.test(extra)) sz = sz.replace(/(^| )h-\d+/, "");
+    // Like tailwind-merge in the app: flex-1 drops shrink-0; an explicit px-* drops the size's px-2.5.
+    if (extra && /(^| )flex-1( |$)/.test(extra)) base = base.replace(" shrink-0", "");
+    if (extra && /(^| )px-\d/.test(extra)) sz = sz.replace(" px-2.5", "");
     return base + " " + VARIANT[v || "default"] + " " + sz + (extra ? " " + extra : "");
   }
   function btn(o) {
@@ -171,11 +174,14 @@
     return '<div class="flex flex-col items-center justify-center px-6 py-12 text-center"><span class="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">' + ic(icon, "size-5") + '</span><p class="mt-3 text-sm font-medium">' + title + "</p>" +
       (desc ? '<p class="mt-1 max-w-sm text-sm text-muted-foreground">' + desc + "</p>" : "") + (action ? '<div class="mt-4">' + action + "</div>" : "") + "</div>";
   }
-  function locked(feature) {
+  // Same as the app's LockedFeature: the plan lacks the feature, or the clinic has not switched it on.
+  function locked(feature, noLink) {
     var f = (window.RECARE && window.RECARE.features[feature]) || { label: feature, description: "" };
+    var off = planHas(feature);
     var planName = feature === "auditLog" || feature === "notificationSettings" || feature === "labTests" ? "Pro Max" : "Pro";
-    return '<div class="flex flex-col items-center justify-center rounded-lg border border-dashed bg-card px-6 py-12 text-center"><span class="flex size-10 items-center justify-center rounded-full bg-accent text-accent-foreground">' + ic("lock", "size-5") + '</span><p class="mt-3 text-sm font-semibold">' + esc(f.label) + " is in the " + planName + ' plan</p><p class="mt-1 max-w-md text-sm text-muted-foreground">' + esc(f.description) + ".</p>" +
-      btn({ v: "outline", s: "sm", label: "Compare plans", href: "#/clinic/settings?tab=plan", extra: "mt-4" }) + "</div>";
+    return '<div class="flex flex-col items-center justify-center rounded-lg border border-dashed bg-card px-6 py-12 text-center"><span class="flex size-10 items-center justify-center rounded-full bg-accent text-accent-foreground">' + ic(off ? "toggle-left" : "lock", "size-5") + '</span><p class="mt-3 text-sm font-semibold">' + esc(f.label) + (off ? " is switched off" : " is in the " + planName + " plan") + '</p><p class="mt-1 max-w-md text-sm text-muted-foreground">' + esc(f.description) + ".</p>" +
+      (!noLink ? btn({ v: "outline", s: "sm", label: off ? "Turn it on in Settings" : "Compare plans", href: off ? "#/clinic/settings?tab=profile" : "#/clinic/settings?tab=plan", extra: "mt-4" })
+        : off ? '<p class="mt-3 text-xs text-muted-foreground">A Clinic Admin can turn it on in Settings.</p>' : "") + "</div>";
   }
 
   // =====================================================================
@@ -199,7 +205,7 @@
   // =====================================================================
   // State (fictional demo data, kept in this browser only)
   // =====================================================================
-  var KEY = "recare-demo-v2";
+  var KEY = "recare-demo-v3";
   var CLINIC = "Sanjeevani Family Clinic";
   var CODE = "SFC";
   var EMERGENCY = "This is not an emergency service. In an emergency, call 112 or go to the nearest hospital immediately.";
@@ -218,7 +224,7 @@
   function seed() {
     var t = today();
     S = {
-      v: 2, day: t, plan: "PRO_MAX", seq: { appt: 100, inv: 148, rx: 300, msg: 1, pat: 12, tok: {} },
+      v: 3, day: t, plan: "PRO_MAX", features: [], seq: { appt: 100, inv: 148, rx: 300, msg: 1, pat: 12, tok: {} },
       doctors: [
         { id: "d1", name: "Dr. Arjun Deshpande", spec: "General Physician", fee: 500 },
         { id: "d2", name: "Dr. Kavya Iyer", spec: "Pediatrician", fee: 600 },
@@ -284,7 +290,7 @@
     return S;
   }
   function load() {
-    try { var raw = localStorage.getItem(KEY); if (raw) { var s = JSON.parse(raw); if (s && s.v === 2 && s.day === today()) { S = s; return; } } } catch (e) { /* storage blocked */ }
+    try { var raw = localStorage.getItem(KEY); if (raw) { var s = JSON.parse(raw); if (s && s.v === 3 && s.day === today()) { S = s; return; } } } catch (e) { /* storage blocked */ }
     seed(); save();
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* in-memory only */ } }
@@ -330,11 +336,20 @@
     // Demo: today's slots stay open at any hour so the full story works whenever it is shown.
     return SLOTS.filter(function (t) { return !S.appts.some(function (a) { return a.did === did && a.date === date && a.time === t && a.status !== "CANCELLED"; }); });
   }
-  function hasFeature(f) {
-    var plans = (window.RECARE && window.RECARE.plans) || [];
-    var p = plans.filter(function (x) { return x.id === S.plan; })[0];
-    return !!p && p.features.indexOf(f) > -1;
+  // Extra features: the plan must include them AND the clinic must have switched them on (Settings › Clinic profile).
+  function planHas(f) {
+    var data = window.RECARE || {}, p = (data.plans || []).filter(function (x) { return x.id === S.plan; })[0], info = (data.features || {})[f];
+    return !!p && p.features.indexOf(f) > -1 && !(info && info.comingSoon);
   }
+  function hasFeature(f) { return planHas(f) && (S.features || []).indexOf(f) > -1; }
+  function thankYou(a) {
+    var p = P(a.pid);
+    return { from: "bot", text: "Thank you for visiting " + CLINIC + " today, " + first(p.name) + ". Get well soon!" + (a.consult.followUp ? " Your follow-up is due on " + fmtDay(a.consult.followUp) + "." : ""), buttons: (hasFeature("feedback") ? [{ id: "fb:" + a.id, title: "Rate your visit" }] : []).concat([MENU_BTN]) };
+  }
+  // Patient register helpers.
+  function lastVisit(pid) { return S.appts.filter(function (a) { return a.pid === pid && a.status === "COMPLETED"; }).sort(function (x, y) { return y.date.localeCompare(x.date); })[0]; }
+  function nextFollowUp(pid) { return S.rx.filter(function (x) { return x.pid === pid && x.followUp && x.followUp >= today(); }).map(function (x) { return x.followUp; }).sort()[0] || null; }
+  function dueBills(pid) { return S.invoices.filter(function (i) { return i.pid === pid && i.paid < i.total; }).sort(function (x, y) { return y.at - x.at; }); }
   function bookedMsg(a) {
     var p = P(a.pid);
     return { from: "bot", text: "Hello " + first(p.name) + ", your " + (a.kind === "ONLINE" ? "online" : "clinic") + " appointment with " + D(a.did).name + " at " + CLINIC + " is confirmed for " + fmtDay(a.date) + ", " + fmtTime(a.time) + "." + (a.kind === "ONLINE" ? "\nThe join link will be shared before the visit." : ""), buttons: [{ id: "cx:" + a.id, title: "Cancel" }, MENU_BTN] };
@@ -386,9 +401,10 @@
       return bot(pid, "Pick a time on " + fmtDay(parts[3]) + ":", slots.map(function (t) { return { id: "bk:k:" + parts[2] + ":" + parts[3] + ":" + t.replace(":", ""), title: fmtTime(t) }; }));
     }
     if (parts[0] === "bk" && parts[1] === "k") {
-      var base = parts[2] + ":" + parts[3] + ":" + parts[4], opts = [{ id: "bk:c:" + base + ":CLINIC", title: "Visit the clinic" }];
-      if (hasFeature("onlineConsult")) opts.push({ id: "bk:c:" + base + ":ONLINE", title: "Online consultation" });
-      return bot(pid, "How would you like to consult?", opts);
+      var base = parts[2] + ":" + parts[3] + ":" + parts[4];
+      // Online consultations are an extra: when off, the bot skips the clinic-or-online question.
+      if (!hasFeature("onlineConsult")) return onButton(pid, "bk:c:" + base + ":CLINIC");
+      return bot(pid, "How would you like to consult?", [{ id: "bk:c:" + base + ":CLINIC", title: "Visit the clinic" }, { id: "bk:c:" + base + ":ONLINE", title: "Online consultation" }]);
     }
     if (parts[0] === "bk" && parts[1] === "c") {
       var tm = parts[4].slice(0, 2) + ":" + parts[4].slice(2);
@@ -427,6 +443,7 @@
       bills.slice(-3).forEach(function (x) { bot(pid, "Bill " + x.id + " · " + rs(x.total) + (x.paid >= x.total ? " · Paid" : " · Due " + rs(x.total - x.paid)), [], { type: "bill", ref: x.id }); });
       return;
     }
+    if (id === "m:talk" && !hasFeature("doctorEscalation")) { conv(pid).mode = "desk"; return bot(pid, "Please type your message. Our reception team will reply here during clinic hours."); }
     if (id === "m:talk") return bot(pid, "What would you like to talk about?", [{ id: "tk:desk", title: "Appointments or bills" }, { id: "tk:doc", title: "Question for my doctor" }]);
     if (id === "tk:desk") { conv(pid).mode = "desk"; return bot(pid, "Please type your message. Our reception team will reply here during clinic hours."); }
     if (id === "tk:doc") {
@@ -442,7 +459,7 @@
   // Router and shell
   // =====================================================================
   var app = document.getElementById("app"), layer = document.getElementById("layer");
-  var ui = { collapsed: false, mobileNav: false, menu: false, simPid: "p1", simQ: "", book: null, apptDate: null, apptDoc: "", apptStatus: "", queueDoc: "", inboxTab: "open", inboxQ: "", billQ: "", billStatus: "", patQ: "", settingsTab: "profile", planSel: null, payMethod: "Cash", rowMenu: null };
+  var ui = { collapsed: false, mobileNav: false, menu: false, simPid: "p1", simQ: "", book: null, apptDate: null, apptDoc: "", apptStatus: "", queueDoc: "", inboxTab: "open", inboxQ: "", billQ: "", billStatus: "", patQ: "", settingsTab: "profile", planSel: null, payMethod: "Cash", rowMenu: null, qa: { name: "", mobile: "", age: "", gender: "" }, qaErr: {} };
   try { ui.collapsed = localStorage.getItem("recare.sidebar.collapsed") === "1"; } catch (e) { /* ignore */ }
 
   function route() {
@@ -462,7 +479,9 @@
   };
   function navLinks(u, path, collapsed) {
     var items = NAV[u.role];
-    if (u.role !== "doctor" && !hasFeature("followUps")) items = items.filter(function (n) { return n[0] !== "/clinic/follow-ups"; });
+    // Extras appear in the menu only when switched on (follow-ups are in every plan).
+    var gate = { "/clinic/reports": "reports", "/clinic/notifications": "notificationSettings", "/doctor/messages": "doctorEscalation" };
+    items = items.filter(function (n) { return !gate[n[0]] || hasFeature(gate[n[0]]); });
     var unread = Object.keys(S.conv).filter(function (k) { var c = S.conv[k]; return c.unread && (u.role === "doctor" ? c.status === "ESCALATED" && c.did === u.did : c.status === "OPEN"); }).length;
     return '<nav class="flex flex-col gap-0.5" aria-label="Main">' + items.map(function (n) {
       var active = path === n[0] || path.indexOf(n[0] + "/") === 0 || (n[0] === "/doctor/queue" && path.indexOf("/doctor/consultations/") === 0);
@@ -563,43 +582,74 @@
       return tr(cells);
     });
   }
+  // Light dashboard, as in the app: 4 cards and one "Today" list with the next step per patient.
   function pageClinicDashboard(u) {
     var t = today(), list = S.appts.filter(function (a) { return a.date === t && a.status !== "CANCELLED"; }).sort(function (x, y) { return x.time.localeCompare(y.time); });
     var waiting = list.filter(function (a) { return a.status === "WAITING"; }).length, done = list.filter(function (a) { return a.status === "COMPLETED"; }).length;
     var unpaid = S.invoices.filter(function (i) { return i.paid < i.total; });
-    var toBill = S.appts.filter(function (a) { return a.status === "COMPLETED" && !a.invId; }).length;
-    var fu = followUps().filter(function (f) { return !f.booked; }).length;
-    var qa = [["user-plus", "Register patient", "#/clinic/patients?new=1"], ["calendar-check", "Book appointment", "#/clinic/appointments?new=1"], ["list-ordered", "Check in patient", "#/clinic/queue"], ["file-plus-corner", "Bill visits (" + toBill + ")", "#/clinic/billing"]];
-    if (hasFeature("followUps")) qa.push(["calendar-check-2", "Follow-ups due (" + fu + ")", "#/clinic/follow-ups"]);
-    return pageHeader("Good day, " + first(u.name), "Here is what is happening today, " + fmtDay(t) + ".") +
-      '<div class="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-5">' +
-      stat("Today's appointments", list.length, list.filter(function (a) { return a.kind === "ONLINE"; }).length + " online", "calendar-days") +
-      stat("Registered patients", S.patients.length, S.patients.filter(function (p) { return p.created === t && +p.id.slice(1) > 12; }).length + " new today", "users") +
+    var fu = followUps().filter(function (f) { return !f.booked && f.rx.followUp >= t && f.rx.followUp <= addDays(t, 7); }).length;
+    var rowBtn = function (o) { o.s = "sm"; o.extra = (o.extra ? o.extra + " " : "") + "flex-1 sm:flex-none"; return btn(o); };
+    var rows = list.map(function (a) {
+      var p = P(a.pid), inv = a.invId ? INV(a.invId) : null, act = "";
+      if (a.status === "BOOKED") act += rowBtn({ v: "outline", label: "Check in", act: "checkin", attrs: ' data-id="' + a.id + '"' });
+      if (inv && inv.total - inv.paid > 0) act += rowBtn({ label: "Collect " + rs(inv.total - inv.paid), href: "#/clinic/billing/" + inv.id });
+      else if (a.status === "COMPLETED" && !inv) act += rowBtn({ v: "outline", label: "Make bill", href: "#/clinic/billing" });
+      else if (inv) act += btn({ v: "ghost", s: "sm", label: "Paid", href: "#/clinic/billing/" + inv.id, extra: "flex-1 text-green-700 sm:flex-none" });
+      return '<li class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3"><span class="w-[4.75rem] shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums">' + fmtTime(a.time) + '</span><div class="min-w-0 flex-1"><a class="block truncate font-medium hover:text-primary hover:underline" href="#/clinic/patients">' + esc(p.name) + '</a><span class="block truncate text-xs text-muted-foreground">' + D(a.did).name + (a.kind === "ONLINE" ? " · Online" : "") + (a.token ? " · Token " + a.token : "") + "</span></div>" +
+        apptPill(a) + '<div class="flex w-full justify-end gap-2 sm:w-auto">' + act + "</div></li>";
+    });
+    return pageHeader("Good day, " + first(u.name), fmtDay(t), btn({ icon: "user-plus", label: "Register patient", href: "#/clinic/patients?new=1" }) + btn({ v: "outline", icon: "calendar-check", label: "Book appointment", href: "#/clinic/appointments?new=1" })) +
+      '<div class="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">' +
+      stat("Today's patients", list.length, done + " seen", "calendar-days") +
       stat("Waiting now", waiting, "Checked in, not yet seen", "clock") +
-      stat("Completed today", done, "Consultations finished", "circle-check") +
-      stat("Pending bills", unpaid.length, rs(unpaid.reduce(function (s, i) { return s + i.total - i.paid; }, 0)) + " outstanding", "indian-rupee") + "</div>" +
-      '<div class="mt-6 grid gap-6 xl:grid-cols-3">' +
-      card(cardHeader("Today's appointments", "All doctors, in time order", "border-b py-4", btn({ v: "outline", s: "sm", label: "View all", href: "#/clinic/appointments" })) +
-        cardContent(list.length ? '<div class="max-h-[420px] overflow-auto">' + table([["Time", "pl-4"], ["Patient"], ["Doctor", "hidden md:table-cell"], ["Type", "hidden sm:table-cell"], ["Status"]], apptRows(list, {})) + "</div>" : empty("calendar-days", "No appointments today"), "px-0"), "gap-0 py-0 xl:col-span-2") +
-      '<div class="flex flex-col gap-6">' + card(cardHeader("Quick actions") + cardContent(qa.map(function (q) { return '<a class="flex flex-col gap-2 rounded-md border p-3 text-sm font-medium transition-colors hover:border-primary/40 hover:bg-accent" href="' + q[2] + '">' + ic(q[0], "size-4 text-primary") + q[1] + "</a>"; }).join(""), "px-(--card-spacing) grid grid-cols-2 gap-2")) +
-      card(cardHeader("Try the full story", "A patient visit from WhatsApp booking to paid bill") + cardContent('<ol class="list-decimal space-y-1 pl-4 text-sm text-muted-foreground"><li>Open the <a class="text-primary hover:underline" href="#/whatsapp">WhatsApp simulator</a> and book as Asha Pawar.</li><li>Check her in from <a class="text-primary hover:underline" href="#/clinic/queue">Queue</a>.</li><li>Sign in as the doctor, call her, issue a prescription and complete.</li><li>Bill and record payment from <a class="text-primary hover:underline" href="#/clinic/billing">Billing</a>.</li></ol>')) + "</div></div>";
+      stat("Bills to collect", rs(unpaid.reduce(function (s, i) { return s + i.total - i.paid; }, 0)), unpaid.length + " bill" + (unpaid.length === 1 ? "" : "s"), "indian-rupee") +
+      '<a class="rounded-xl transition-colors hover:bg-accent/40" href="#/clinic/follow-ups">' + stat("Follow-ups this week", fu, "Reminder goes on WhatsApp", "calendar-check-2") + "</a></div>" +
+      card(cardHeader("Today", "All doctors, in time order", "border-b py-4", btn({ v: "outline", s: "sm", label: "All appointments", href: "#/clinic/appointments" })) +
+        cardContent(list.length ? '<ul class="divide-y">' + rows.join("") + "</ul>" : empty("calendar-days", "No patients today yet", "Book an appointment, or register a walk-in patient.", btn({ s: "sm", label: "Book appointment", href: "#/clinic/appointments?new=1" })), "px-0"), "mt-6 gap-0 py-0");
   }
 
+  // Patient register, as in the app: one-line quick add, register-style table on laptop and cards on phone.
   function pagePatients(u, r) {
-    var q = ui.patQ.trim().toLowerCase();
+    var q = ui.patQ.trim().toLowerCase(), t = today();
     var list = S.patients.filter(function (p) { return !q || (p.name + " " + p.mobile + " " + p.code).toLowerCase().indexOf(q) > -1; }).slice().reverse();
     if (r.q["new"] === "1") setTimeout(function () { history.replaceState(null, "", "#/clinic/patients"); registerDialog(); }, 0);
-    return pageHeader("Patients", "Register patients, search records and view appointment history.") +
-      '<div class="mb-4 flex flex-col gap-3 md:flex-row md:items-center"><div class="relative w-full md:max-w-sm">' + ic("search", "pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground") +
+    var qa = ui.qa, err = ui.qaErr || {};
+    var bad = function (k) { return err[k] ? " border-destructive focus-visible:ring-destructive/30" : ""; };
+    var gBtn = function (g, lbl) { return btn({ v: qa.gender === g ? "default" : "outline", label: g[0], act: "qa-g", extra: "w-10 px-0" + (err.gender && qa.gender !== g ? " border-destructive" : ""), attrs: ' data-id="' + g + '" aria-pressed="' + (qa.gender === g) + '" aria-label="' + lbl + '"' }); };
+    var quick = card(cardContent('<form novalidate class="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_5rem_auto_auto] sm:items-start" aria-label="Quick add patient" data-form="quick-add">' +
+      '<div class="col-span-2 sm:col-span-1">' + input('placeholder="Patient name" aria-label="Patient name" autocomplete="off" data-qa="name" value="' + esc(qa.name) + '"', bad("name").trim()) + (err.name ? '<p class="mt-1 text-xs text-destructive">' + err.name + "</p>" : "") + "</div>" +
+      '<div class="col-span-2 sm:col-span-1">' + input('placeholder="Mobile (10 digits)" aria-label="Mobile" inputmode="numeric" maxlength="14" autocomplete="off" data-qa="mobile" value="' + esc(qa.mobile) + '"', bad("mobile").trim()) + (err.mobile ? '<p class="mt-1 text-xs text-destructive">' + err.mobile + "</p>" : "") + "</div>" +
+      "<div>" + input('placeholder="Age" aria-label="Age in years" inputmode="numeric" data-qa="age" value="' + esc(qa.age) + '"', bad("age").trim()) + "</div>" +
+      '<div class="flex gap-1" role="group" aria-label="Gender">' + gBtn("Male", "Male") + gBtn("Female", "Female") + gBtn("Other", "Other") + "</div>" +
+      btn({ icon: "plus", label: "Add patient", type: "submit", extra: "col-span-2 sm:col-span-1" }).replace(">" + ic("plus") + " Add patient<", ">" + ic("plus") + "Add patient<") + "</form>" +
+      '<p class="mt-2 text-xs text-muted-foreground">Patient ID is made automatically and WhatsApp updates are on. Need address or email? Use “Register patient”.</p>', "px-4"), "gap-(--card-spacing) mb-4 py-4");
+    var view = list.map(function (p) {
+      var lv = lastVisit(p.id), fu = nextFollowUp(p.id), bills = dueBills(p.id);
+      return { p: p, ageSex: p.age + " / " + p.gender[0], lastVisit: lv ? fmtLong(lv.date) : null, followUp: fu ? fmtDay(fu) : null, due: bills.reduce(function (s, i) { return s + i.total - i.paid; }, 0), inv: bills[0] ? bills[0].id : null };
+    });
+    var actions = function (v) {
+      return (v.due > 0 && v.inv ? btn({ s: "sm", label: "Collect " + rs(v.due), href: "#/clinic/billing/" + v.inv }) : "") +
+        btn({ v: "outline", s: "sm", icon: "calendar-plus", label: "Book", href: "#/clinic/appointments?new=1&patientId=" + v.p.id });
+    };
+    var desk = table([["Patient ID", "pl-4"], ["Name"], ["Mobile"], ["Age / Sex"], ["Last visit"], ["Next follow-up"], ["Bill due", "text-right"], ['<span class="sr-only">Actions</span>', "pr-4 text-right"]], view.map(function (v) {
+      return tr([[v.p.code, "pl-4 font-mono text-xs text-muted-foreground"], ['<a class="font-medium hover:text-primary hover:underline" href="#/clinic/patients">' + esc(v.p.name) + "</a>", ""],
+        [esc(v.p.mobile), "tabular-nums"], [v.ageSex, "tabular-nums"], [v.lastVisit || "—", "text-muted-foreground"],
+        [v.followUp || "—", v.followUp ? "font-medium text-primary" : "text-muted-foreground"],
+        [v.due > 0 ? rs(v.due) : "—", v.due > 0 ? "text-right font-semibold tabular-nums text-amber-700" : "text-right text-muted-foreground"],
+        ['<div class="flex justify-end gap-2">' + actions(v) + "</div>", "pr-4"]]);
+    })).replace('class="w-full caption-bottom text-sm"', 'class="w-full caption-bottom text-sm hidden md:table"');
+    var phone = '<ul class="divide-y md:hidden">' + view.map(function (v) {
+      return '<li class="px-4 py-3"><div class="flex items-start justify-between gap-3"><div class="min-w-0"><a class="block truncate font-medium hover:text-primary hover:underline" href="#/clinic/patients">' + esc(v.p.name) + '</a><span class="block text-xs text-muted-foreground"><span class="font-mono">' + v.p.code + "</span> · " + v.ageSex + ' · <span class="tabular-nums">' + esc(v.p.mobile) + "</span></span></div>" +
+        (v.due > 0 ? '<span class="shrink-0 text-sm font-semibold tabular-nums text-amber-700">' + rs(v.due) + " due</span>" : "") + "</div>" +
+        '<p class="mt-1 text-xs text-muted-foreground">Last visit: ' + (v.lastVisit || "none yet") + (v.followUp ? ' · <span class="font-medium text-primary">Follow-up ' + v.followUp + "</span>" : "") + "</p>" +
+        '<div class="mt-2 flex gap-2 [&amp;&gt;*]:flex-1">' + actions(v) + "</div></li>";
+    }).join("") + "</ul>";
+    return pageHeader("Patient register", "All your patients in one simple list. Add a patient in one line.") + quick +
+      '<div class="mb-4"><div class="flex flex-col gap-3 md:flex-row md:items-center"><div class="relative flex-1 md:max-w-sm">' + ic("search", "pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground") +
       input('placeholder="Search name, mobile or patient ID" aria-label="Search patients" data-input="patQ" value="' + esc(ui.patQ) + '"', "h-9 pl-8") + '</div><div class="md:ml-auto">' +
-      btn({ icon: "user-plus", label: "Register patient", act: "register", extra: "h-9" }) + "</div></div>" +
-      card(table([["Patient", "pl-4"], ["Age / Gender", "hidden sm:table-cell"], ["Mobile", "hidden md:table-cell"], ["WhatsApp"], ["Last visit", "hidden lg:table-cell"], ["Visits", "pr-4 text-right"]], list.map(function (p) {
-        var visits = S.appts.filter(function (a) { return a.pid === p.id && a.status === "COMPLETED"; }).sort(function (x, y) { return y.date.localeCompare(x.date); });
-        return tr([['<span class="font-medium">' + esc(p.name) + '</span><span class="block font-mono text-xs text-muted-foreground">' + p.code + "</span>", "pl-4"],
-          [p.age + " yrs · " + p.gender, "hidden sm:table-cell"], [esc(p.mobile), "hidden md:table-cell tabular-nums"],
-          [p.optOut ? pill("red", "STOP") : p.consent ? '<span class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset bg-green-50 text-green-700 ring-green-600/15">' + ic("message-circle", "size-3") + " Opted in</span>" : pill("slate", "No consent"), ""],
-          ['<span class="text-muted-foreground">' + (visits[0] ? fmtLong(visits[0].date) : "No visits yet") + "</span>", "hidden lg:table-cell"], [String(visits.length), "pr-4 text-right tabular-nums"]]);
-      })), "gap-0 py-0");
+      btn({ icon: "user-plus", label: "Register patient", act: "register", extra: "h-9" }) + "</div></div></div>" +
+      card(list.length ? desk + phone + '<div class="flex items-center justify-between border-t px-4 py-3 text-sm text-muted-foreground"><span>Showing 1–' + list.length + " of " + list.length + "</span></div>"
+        : empty("users", q ? "No patients match these filters" : "No patients yet", q ? 'Nothing found for "' + esc(ui.patQ) + '". Try a mobile number or patient ID.' : "Add your first patient in the line above."), "gap-0 py-0");
   }
   function registerDialog() {
     dialog("Register patient", "A patient ID is created automatically. WhatsApp messages go only to patients who agree.",
@@ -612,7 +662,7 @@
 
   function pageAppointments(u, r) {
     var date = ui.apptDate || today();
-    if (r.q["new"] === "1") setTimeout(function () { history.replaceState(null, "", "#/clinic/appointments"); bookDialog({}); }, 0);
+    if (r.q["new"] === "1") setTimeout(function () { history.replaceState(null, "", "#/clinic/appointments"); bookDialog({ pid: r.q.patientId && P(r.q.patientId) ? r.q.patientId : "" }); }, 0);
     var list = S.appts.filter(function (a) { return a.date === date && (!ui.apptDoc || a.did === ui.apptDoc) && (!ui.apptStatus || a.status === ui.apptStatus); }).sort(function (x, y) { return x.time.localeCompare(y.time); });
     var active = list.filter(function (a) { return a.status !== "CANCELLED"; }).length;
     return pageHeader("Appointments", "Book, reschedule and cancel appointments across all doctors.") +
@@ -645,13 +695,13 @@
     var b = ui.book, slots = SLOTS.map(function (t) { return { t: t, free: freeSlots(b.did, b.date).indexOf(t) > -1 }; });
     var groups = [["Morning", slots.filter(function (s) { return s.t < "13:00"; })], ["Afternoon", slots.filter(function (s) { return s.t >= "13:00" && s.t < "17:00"; })], ["Evening", slots.filter(function (s) { return s.t >= "17:00"; })]].filter(function (g) { return g[1].length; });
     var free = slots.filter(function (s) { return s.free; }).length;
-    var kindBtn = function (k, icn, txt) { return '<button type="button" data-act="book-kind" data-k="' + k + '" class="flex h-9 items-center justify-center gap-1.5 rounded-lg border text-sm font-medium transition-colors ' + (b.kind === k ? "border-primary bg-accent text-accent-foreground" : "hover:bg-muted") + '">' + ic(icn, "size-4") + " " + txt + "</button>"; };
+    var kindBtn = function (k, icn, txt, off) { return '<button type="button" data-act="book-kind" data-k="' + k + '"' + (off ? " disabled" : "") + ' class="flex h-9 items-center justify-center gap-1.5 rounded-lg border text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ' + (b.kind === k ? "border-primary bg-accent text-accent-foreground" : "hover:bg-muted") + '">' + ic(icn, "size-4") + " " + txt + "</button>"; };
     dialog("Book appointment", "Only free slots in the doctor's schedule can be booked.",
       '<form class="space-y-4" novalidate data-form="book">' +
       field(label('Patient <span class="text-destructive">*</span>'), select('data-book="pid" aria-label="Patient"', [["", "Select patient"]].concat(S.patients.map(function (p) { return [p.id, p.name + " · " + p.code]; })), b.pid)) +
       '<div class="grid gap-4 sm:grid-cols-2">' + field(label('Doctor <span class="text-destructive">*</span>'), select('data-book="did" aria-label="Doctor"', S.doctors.map(function (d) { return [d.id, d.name]; }), b.did)) +
       field(label('Date <span class="text-destructive">*</span>'), '<input type="date" data-book="date" min="' + today() + '" class="' + icls() + '" value="' + b.date + '">') + "</div>" +
-      field(label('Appointment type <span class="text-destructive">*</span>'), '<div class="grid grid-cols-2 gap-2">' + kindBtn("CLINIC", "building-complex", "In-person") + (hasFeature("onlineConsult") ? kindBtn("ONLINE", "video", "Online") : "") + "</div>") +
+      field(label('Appointment type <span class="text-destructive">*</span>'), '<div class="grid grid-cols-2 gap-2">' + kindBtn("CLINIC", "building-complex", "In-person") + (hasFeature("onlineConsult") ? kindBtn("ONLINE", "video", "Online") : kindBtn("ONLINE", "video", "Online (off)", true)) + "</div>") +
       field(label('Time slot <span class="text-destructive">*</span>'), '<div class="space-y-3 rounded-lg"><p class="text-xs text-muted-foreground">' + (free ? free + " slots free" : "All slots are booked or past for this day.") + "</p>" + groups.map(function (g) {
         return '<div><p class="mb-1.5 text-xs font-medium text-muted-foreground">' + g[0] + '</p><div class="grid grid-cols-3 gap-1.5 sm:grid-cols-5" role="radiogroup" aria-label="' + g[0] + ' slots">' + g[1].map(function (s) {
           return '<button type="button" role="radio" aria-checked="' + (b.time === s.t) + '" data-act="book-slot" data-t="' + s.t + '"' + (s.free ? "" : ' disabled title="Already booked"') + ' class="h-8 rounded-md border text-xs font-medium tabular-nums transition-colors' + (s.free ? " hover:border-primary hover:text-primary" : " cursor-not-allowed bg-muted text-muted-foreground/60 line-through") + (b.time === s.t ? " border-primary bg-primary text-primary-foreground hover:text-primary-foreground" : "") + '">' + fmtTime(s.t) + "</button>";
@@ -819,8 +869,12 @@
       return { rx: x, booked: booked };
     }).sort(function (a, b) { return a.rx.followUp.localeCompare(b.rx.followUp); });
   }
+  // Follow-ups not booked yet whose date is within the next 2 days and not reminded yet (the app's FOLLOW_UP_DAYS_BEFORE).
+  function dueFollowUps() {
+    var t = today(), until = addDays(t, 2);
+    return followUps().filter(function (f) { return !f.booked && !f.rx.fuReminded && f.rx.followUp >= t && f.rx.followUp <= until; });
+  }
   function pageFollowUps() {
-    if (!hasFeature("followUps")) return pageHeader("Follow-ups") + locked("followUps");
     var list = followUps();
     return pageHeader("Follow-ups", "Follow-up dates set by doctors, from the last 2 weeks to the next 30 days. " + list.filter(function (f) { return !f.booked; }).length + " not booked yet. Medical notes are not shown here.") +
       card(list.length ? table([["Due", "pl-4"], ["Patient"], ["Doctor", "hidden md:table-cell"], ["Last visit", "hidden sm:table-cell"], ["Follow-up visit", "pr-4 text-right"]], list.map(function (f) {
@@ -854,14 +908,14 @@
   }
 
   function pageNotifications() {
-    var due = S.appts.filter(function (a) { return a.date === dayKey(1) && a.status === "BOOKED" && !a.reminded; }).length;
-    var toggles = [["Appointment updates", "Booked, rescheduled, cancelled, thank-you after the visit"], ["Prescriptions", "Issued prescription PDF to the patient"], ["Bills and payments", "Invoice PDF and payment receipts"], ["Appointment reminders", "Before the visit, with Confirm / Cancel"], ["Medicine reminders", "Daily while a prescription is active"], ["Follow-up reminders", "When a follow-up is due, with Book follow-up"]];
+    var due = S.appts.filter(function (a) { return a.date === dayKey(1) && a.status === "BOOKED" && !a.reminded; }).length + dueFollowUps().length;
+    var toggles = [["Appointment updates", "Booked, rescheduled, cancelled, thank-you after the visit"], ["Prescriptions", "Issued prescription PDF to the patient"], ["Bills and payments", "Invoice PDF and payment receipts"], ["Appointment reminders", "Before the visit, with Confirm / Cancel"], ["Medicine reminders", "Daily while a prescription is active"], ["Follow-up reminders", "2 days before the follow-up date, with Book follow-up"]];
     var sw = '<span class="inline-flex shrink-0 items-center rounded-full border border-transparent bg-primary" style="height:1.15rem;width:2rem" role="img" aria-label="On"><span class="pointer-events-none block size-4 rounded-full bg-background" style="transform:translateX(calc(100% - 2px))"></span></span>';
     return pageHeader("Notifications", "WhatsApp messages to patients. Provider: Mock WhatsApp (simulator only, nothing leaves the browser).") +
       '<div class="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">' + [["Sent", S.notif.sent], ["Pending", 0], ["Skipped (no consent / STOP / disabled)", S.notif.skipped], ["Failed", 0]].map(function (x) { return card('<p class="text-xs text-muted-foreground">' + x[0] + '</p><p class="mt-1 text-xl font-semibold tabular-nums">' + x[1] + "</p>", "gap-0 px-4 py-4"); }).join("") + "</div>" +
       '<div class="mt-6 grid gap-6 xl:grid-cols-3">' +
-      card(cardHeader("Notification settings", "Messages are only sent to patients who opted in. STOP always wins.") + cardContent('<div class="grid gap-2 sm:grid-cols-2">' + toggles.map(function (t) { return '<div class="flex items-start justify-between gap-3 rounded-lg border p-3"><div><p class="text-sm font-medium">' + t[0] + '</p><p class="text-xs text-muted-foreground">' + t[1] + "</p></div>" + sw + "</div>"; }).join("") + "</div>"), "gap-(--card-spacing) py-(--card-spacing) xl:col-span-2") +
-      card(cardHeader("Run reminders now", "Demo control. Checks tomorrow's appointments and sends each reminder once.") + cardContent('<div class="space-y-3"><p class="text-sm"><span class="font-semibold tabular-nums">' + due + "</span> reminder" + (due === 1 ? "" : "s") + " due for tomorrow's appointments.</p>" +
+      (hasFeature("notificationSettings") ? card(cardHeader("Notification settings", "Messages are only sent to patients who opted in. STOP always wins.") + cardContent('<div class="grid gap-2 sm:grid-cols-2">' + toggles.map(function (t) { return '<div class="flex items-start justify-between gap-3 rounded-lg border p-3"><div><p class="text-sm font-medium">' + t[0] + '</p><p class="text-xs text-muted-foreground">' + t[1] + "</p></div>" + sw + "</div>"; }).join("") + "</div>"), "gap-(--card-spacing) py-(--card-spacing) xl:col-span-2") : '<div class="xl:col-span-2">' + locked("notificationSettings") + "</div>") +
+      card(cardHeader("Run reminders now", "Demo control. Checks tomorrow's appointments and follow-ups due in the next 2 days, and sends each reminder once.") + cardContent('<div class="space-y-3"><p class="text-sm"><span class="font-semibold tabular-nums">' + due + "</span> reminder" + (due === 1 ? "" : "s") + " due (tomorrow's appointments and follow-ups within 2 days).</p>" +
         btn({ icon: "bell-ring", label: "Run reminders now", act: "remind", extra: "w-full" }) + '<p class="text-xs text-muted-foreground">Same as <code class="rounded bg-muted px-1">npm run notifications:run</code>. In production this would run on a schedule.</p></div>'), "gap-(--card-spacing) py-(--card-spacing) self-start") + "</div>";
   }
 
@@ -876,9 +930,21 @@
       var c = function (v) { return v ? ic("check", "mx-auto size-4 text-green-600") : ic("minus", "mx-auto size-4 text-muted-foreground/60"); };
       return tr([[x[0], "pl-4"], [c(x[1]), "text-center"], [c(x[2]), "text-center"], [c(x[3]), "text-center pr-4"]]);
     })), "gap-0 py-0");
-    else body = card(cardHeader("Clinic profile", "Shown on prescriptions, bills and WhatsApp messages.") + cardContent('<div class="grid gap-4 sm:grid-cols-2">' + field(label("Clinic name"), input('value="' + CLINIC + '" readonly')) + field(label("Short code"), input('value="' + CODE + '" readonly')) + field(label("Phone"), input('value="+91 20 0000 0000" readonly')) + field(label("City"), input('value="Pune" readonly')) + field(label("Emergency message"), textarea("readonly rows=\"2\"", EMERGENCY), "sm:col-span-2") + "</div>"));
+    else body = "<div>" + card(cardHeader("Clinic profile", "Shown on prescriptions, bills and WhatsApp messages.") + cardContent('<div class="grid gap-4 sm:grid-cols-2">' + field(label("Clinic name"), input('value="' + CLINIC + '" readonly')) + field(label("Short code"), input('value="' + CODE + '" readonly')) + field(label("Phone"), input('value="+91 20 0000 0000" readonly')) + field(label("City"), input('value="Pune" readonly')) + field(label("Emergency message"), textarea("readonly rows=\"2\"", EMERGENCY), "sm:col-span-2") + "</div>"), "gap-(--card-spacing) py-(--card-spacing) max-w-3xl") +
+      card(cardHeader("Extra features", "ReCare starts simple: patients, appointments, billing, follow-ups and WhatsApp. Switch on extras only if your clinic needs them.") + cardContent(featureSwitches(u)), "gap-(--card-spacing) py-(--card-spacing) mt-4 max-w-3xl") + "</div>";
     return pageHeader("Settings", "Manage your clinic profile, staff and access.") + '<div class="flex flex-col gap-4"><div role="tablist" class="inline-flex h-8 w-fit max-w-full items-center justify-center overflow-x-auto rounded-lg bg-muted p-[3px] text-muted-foreground">' +
       tabs.map(function (t) { var on = tab === t[0]; return '<button type="button" role="tab" aria-selected="' + on + '" data-act="settings-tab" data-id="' + t[0] + '" class="' + TAB + (on ? " bg-background text-foreground shadow-sm" : "") + '">' + t[1] + "</button>"; }).join("") + "</div>" + body + "</div>";
+  }
+  // Same markup as the app's FeatureSwitches (Radix Switch).
+  function featureSwitches(u) {
+    var data = window.RECARE || { features: {} }, admin = u.role === "admin";
+    var planName = function (k) { return k === "auditLog" || k === "notificationSettings" || k === "labTests" ? "Pro Max" : "Pro"; };
+    return '<ul class="divide-y">' + Object.keys(data.features).map(function (k) {
+      var f = data.features[k], inPlan = planHas(k), on = inPlan && (S.features || []).indexOf(k) > -1, dis = !admin || !inPlan, st = on ? "checked" : "unchecked";
+      return '<li class="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0"><label for="feature-' + k + '" class="min-w-0"><span class="flex flex-wrap items-center gap-2 text-sm font-medium">' + esc(f.label) +
+        (f.comingSoon ? pill("slate", "Coming soon") : !inPlan ? pill("slate", planName(k) + " plan") : "") + '</span><span class="mt-0.5 block text-xs text-muted-foreground">' + esc(f.description) + "</span></label>" +
+        '<button type="button" role="switch" aria-checked="' + on + '" data-state="' + st + '" value="on" data-slot="switch" data-size="default" class="peer group/switch relative inline-flex shrink-0 items-center rounded-full border border-transparent transition-all outline-none group-has-[:focus-visible]/field-label:border-transparent group-has-[:focus-visible]/field-label:ring-0 after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 data-checked:bg-primary data-unchecked:bg-input dark:data-unchecked:bg-input/80 data-disabled:cursor-not-allowed data-disabled:opacity-50" id="feature-' + k + '" aria-label="' + esc(f.label) + '" data-act="feature-toggle" data-id="' + k + '"' + (dis ? ' disabled data-disabled=""' : "") + '><span data-state="' + st + '" data-slot="switch-thumb" class="pointer-events-none block rounded-full bg-background ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 group-data-[size=default]/switch:data-checked:translate-x-[calc(100%-2px)] group-data-[size=sm]/switch:data-checked:translate-x-[calc(100%-2px)] dark:data-checked:bg-primary-foreground group-data-[size=default]/switch:data-unchecked:translate-x-0 group-data-[size=sm]/switch:data-unchecked:translate-x-0 dark:data-unchecked:bg-foreground"></span></button></li>';
+    }).join("") + (admin ? '<li class="pt-3 text-xs text-muted-foreground">Locked features need a bigger plan. <a class="text-primary hover:underline" href="#/clinic/settings?tab=plan">Compare plans</a></li>' : '<li class="pt-3 text-xs text-muted-foreground">Only a Clinic Admin can change these.</li>') + "</ul>";
   }
   function planPicker(u) {
     var data = window.RECARE || { plans: [], coreFeatures: [], features: {} };
@@ -905,14 +971,13 @@
   function pageDoctorDashboard(u) {
     var t = today(), d = D(u.did), mine = S.appts.filter(function (a) { return a.did === u.did && a.date === t && a.status !== "CANCELLED"; }).sort(function (x, y) { return x.time.localeCompare(y.time); });
     var cur = mine.filter(function (a) { return a.status === "IN_CONSULTATION"; })[0], waiting = mine.filter(function (a) { return a.status === "WAITING"; }).length;
-    var revToday = S.invoices.filter(function (i) { return i.did === u.did && i.date === t; }), revMonth = S.invoices.filter(function (i) { return i.did === u.did && i.date.slice(0, 7) === t.slice(0, 7); });
+    var revToday = S.invoices.filter(function (i) { return i.did === u.did && i.date === t; });
     return pageHeader("Good day, " + d.name, "Your overview for " + fmtDay(t) + ".", btn({ icon: "bell-ring", label: "Call next patient", act: "doc-call-next", disabled: !!cur || !waiting })) +
-      '<div class="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-3 xl:grid-cols-6">' +
-      stat("Today's appointments", mine.length, mine.filter(function (a) { return a.kind === "ONLINE"; }).length + " online", "calendar-days") + stat("Waiting for you", waiting, "Checked in at reception", "clock") +
-      stat("Completed today", mine.filter(function (a) { return a.status === "COMPLETED"; }).length, S.appts.filter(function (a) { return a.did === u.did && a.status === "COMPLETED"; }).length + " this month", "circle-check") +
-      stat("Upcoming", S.appts.filter(function (a) { return a.did === u.did && a.status === "BOOKED" && a.date > t; }).length, "Booked, from now on", "calendar-clock") +
-      stat("Revenue today", rs(revToday.reduce(function (s, i) { return s + i.paid; }, 0)), "Billed " + rs(revToday.reduce(function (s, i) { return s + i.total; }, 0)), "wallet") +
-      stat("Revenue this month", rs(revMonth.reduce(function (s, i) { return s + i.paid; }, 0)), "Your consultations only", "indian-rupee") + "</div>" +
+      '<div class="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">' +
+      stat("Waiting for you", waiting, "Checked in at reception", "clock") +
+      stat("Today's patients", mine.length, mine.filter(function (a) { return a.kind === "ONLINE"; }).length + " online", "calendar-days") +
+      stat("Seen today", mine.filter(function (a) { return a.status === "COMPLETED"; }).length, "Bill made automatically", "circle-check") +
+      stat("Collected today", rs(revToday.reduce(function (s, i) { return s + i.paid; }, 0)), "Your consultations", "wallet") + "</div>" +
       '<div class="mt-6 grid gap-6 xl:grid-cols-3"><div class="flex flex-col gap-6 xl:col-span-2">' +
       card(cardHeader("Today's schedule", "Your appointments only. Updates instantly in this demo.", "border-b py-4") + cardContent(mine.length ? table([["Time", "pl-4"], ["Patient"], ["Type", "hidden sm:table-cell"], ["Status"], ['<span class="sr-only">Actions</span>', "w-12 pr-4"]], apptRows(mine, { noDoctor: true, actions: function (a) {
         if (a.status === "IN_CONSULTATION") return btn({ s: "sm", icon: "stethoscope", label: "Open", href: "#/doctor/consultations/" + a.id });
@@ -1000,6 +1065,7 @@
     })) : empty("pill", "No prescriptions yet"), "gap-0 py-0");
   }
   function pageMessages(u, r) {
+    if (!hasFeature("doctorEscalation")) return pageHeader("Patient questions", "Medical questions from WhatsApp, routed privately to you.") + locked("doctorEscalation", true);
     var list = convList(u).filter(function (x) { return x.c.status === "ESCALATED" && x.c.did === u.did; });
     var sel = r.q.c && list.some(function (x) { return x.pid === r.q.c; }) ? r.q.c : null;
     var left = card(list.length ? '<ul class="divide-y">' + list.map(function (x) {
@@ -1162,6 +1228,7 @@
       case "send-in": { var s1 = A(id); s1.status = "IN_CONSULTATION"; s1.calledAt = Date.now(); return commit("Token " + pad(s1.token) + " sent in", P(s1.pid).name + " is now with " + D(s1.did).name + "."); }
       // Patients
       case "register": return registerDialog();
+      case "qa-g": ui.qa.gender = id; if (ui.qaErr) ui.qaErr.gender = ""; return render();
       // Inbox
       case "inbox-tab": ui.inboxTab = id; return render();
       case "escalate": { var cv = conv(el.getAttribute("data-pid")); cv.status = "ESCALATED"; cv.did = cv.did || "d1"; return commit("Escalated to " + D(cv.did).name, "Medical messages are now hidden from reception."); }
@@ -1176,10 +1243,19 @@
       case "remind": {
         var due = S.appts.filter(function (x) { return x.date === dayKey(1) && x.status === "BOOKED" && !x.reminded; }), sentN = 0;
         due.forEach(function (x) { x.reminded = true; if (notify(x.pid, { from: "bot", text: "Reminder: you have an appointment with " + D(x.did).name + " at " + CLINIC + " tomorrow, " + fmtTime(x.time) + ". Please confirm.", buttons: [{ id: "ap:ok:" + x.id, title: "Confirm" }, { id: "cx:" + x.id, title: "Cancel" }] })) sentN++; });
+        // Follow-up reminder: once, 2 days before the follow-up date.
+        dueFollowUps().forEach(function (f) { f.rx.fuReminded = true; if (notify(f.rx.pid, { from: "bot", text: "Your follow-up visit with " + D(f.rx.did).name + " is due on " + fmtDay(f.rx.followUp) + ". Would you like to book it?", buttons: [{ id: "m:book", title: "Book follow-up" }, MENU_BTN] })) sentN++; });
         return commit(sentN ? sentN + " reminder" + (sentN === 1 ? "" : "s") + " sent" : "Nothing new to send", sentN ? "Patients got them on WhatsApp." : "Each reminder goes only once.");
       }
       case "settings-tab": ui.settingsTab = id; if (location.hash.indexOf("tab=") > -1) { history.replaceState(null, "", "#/clinic/settings"); } return render();
       case "plan-sel": ui.planSel = id; return render();
+      case "feature-toggle": {
+        if (!u || u.role !== "admin" || !planHas(id)) return;
+        S.features = S.features || [];
+        var fon = S.features.indexOf(id) < 0;
+        S.features = fon ? S.features.concat([id]) : S.features.filter(function (x) { return x !== id; });
+        return commit(window.RECARE.features[id].label + (fon ? " switched on" : " switched off"));
+      }
       case "switch-plan": S.plan = id; ui.planSel = null; return commit("Switched to " + id.replace("_", " ").replace("PRO MAX", "Pro Max").replace("PRO", "Pro").replace("BASIC", "Basic"), "Menus and features now follow this plan.");
       // Doctor
       case "doc-call-next": { var nx = doctorCallNext(u.did); if (!nx) return toast("No one is waiting"); return go("/doctor/consultations/" + nx.id); }
@@ -1196,9 +1272,10 @@
         var ac = A(id);
         if (!(ac.consult.diagnosis || "").trim()) return toast("Add a diagnosis to complete the consultation");
         ac.status = "COMPLETED"; ac.completedAt = Date.now();
-        var pc = P(ac.pid);
-        notify(ac.pid, { from: "bot", text: "Thank you for visiting " + CLINIC + " today, " + first(pc.name) + ". Get well soon!" + (ac.consult.followUp ? " Your follow-up is due on " + fmtDay(ac.consult.followUp) + "." : ""), buttons: [{ id: "fb:" + ac.id, title: "Rate your visit" }, MENU_BTN] });
-        save(); go("/doctor/queue"); toast("Consultation completed", "Reception can now bill the visit.");
+        notify(ac.pid, thankYou(ac));
+        // The bill is made the moment the visit is completed (doctor's fee); reception only collects it.
+        var autoInv = !ac.invId && D(ac.did).fee > 0 ? makeInvoice(ac, false) : null;
+        save(); go("/doctor/queue"); toast("Consultation completed", autoInv ? "Bill " + autoInv.id + " for " + rs(autoInv.total) + " made automatically." : "Reception can now bill the visit.");
         return;
       }
     }
@@ -1215,6 +1292,7 @@
       var again = document.querySelector('[data-input="' + k + '"]'); if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (x) { /* ignore */ } }
       return;
     }
+    if ((k = t.getAttribute("data-qa"))) { ui.qa[k] = k === "age" ? t.value.replace(/\D/g, "").slice(0, 3) : t.value; if (k === "age" && t.value !== ui.qa.age) t.value = ui.qa.age; if (ui.qaErr) ui.qaErr[k] = ""; return; }
     if ((k = t.getAttribute("data-c"))) { var a = A(route().path.split("/").pop()); if (a) { a.consult[k] = t.value; save(); } return; }
     if (t.hasAttribute("data-med")) { var am = A(route().path.split("/").pop()); if (am) { am.meds[+t.getAttribute("data-med")][t.getAttribute("data-k")] = t.value; save(); } return; }
     if ((k = t.getAttribute("data-book")) && ui.book) { ui.book[k] = t.value; if (k === "did" || k === "date") { ui.book.time = ""; renderBook(); } return; }
@@ -1254,6 +1332,19 @@
       var sent = notify(a.pid, bookedMsg(a));
       closeDialog(); ui.apptDate = a.date;
       return commit("Appointment booked", fmtDay(a.date) + ", " + fmtTime(a.time) + " with " + D(a.did).name + (sent ? ". Confirmation sent on WhatsApp." : "."));
+    }
+    if (kind === "quick-add") {
+      var qa = ui.qa, er = {}, qm = qa.mobile.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
+      if (qa.name.trim().length < 2) er.name = "Enter the patient's full name";
+      if (!/^[6-9]\d{9}$/.test(qm)) er.mobile = "Enter a valid 10-digit Indian mobile number";
+      if (qa.age === "" || +qa.age > 120) er.age = "Enter an age between 0 and 120";
+      if (!qa.gender) er.gender = "Select a gender";
+      if (Object.keys(er).length) { ui.qaErr = er; render(); return toast("Please fix the highlighted fields."); }
+      var qn = ++S.seq.pat, qp = { id: "p" + qn, name: qa.name.trim().slice(0, 60), age: +qa.age, gender: qa.gender, mobile: "+91 " + qm.slice(0, 5) + " " + qm.slice(5), code: CODE + "-000" + pad(qn), consent: true, optOut: false, created: today() };
+      S.patients.push(qp); ui.qa = { name: "", mobile: "", age: "", gender: "" }; ui.qaErr = {};
+      commit(qp.name + " added", "Patient ID " + qp.code);
+      var nm = document.querySelector('[data-qa="name"]'); if (nm) nm.focus();
+      return;
     }
     if (kind === "register") {
       var name = f.name.value.trim(), mob = f.mobile.value.replace(/\D/g, "");
