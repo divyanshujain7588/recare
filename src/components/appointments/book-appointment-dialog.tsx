@@ -170,12 +170,14 @@ export function BookAppointmentDialog({
               </FormField>
             </div>
 
+            {/* Online consultations are an extra feature: when it is off, every visit is in-person and the choice is hidden. */}
+            {onlineAllowed ? (
             <FormField label="Appointment type" required>
               <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Appointment type">
                 {(
                   [
                     { v: "IN_PERSON", label: "In-person", icon: Building2, disabled: false },
-                    { v: "ONLINE", label: onlineAllowed ? "Online" : "Online (off)", icon: Video, disabled: !onlineAllowed || (doctor ? !doctor.isAvailableOnline : false) },
+                    { v: "ONLINE", label: "Online", icon: Video, disabled: doctor ? !doctor.isAvailableOnline : false },
                   ] as const
                 ).map((o) => (
                   <button
@@ -195,6 +197,7 @@ export function BookAppointmentDialog({
                 ))}
               </div>
             </FormField>
+            ) : null}
 
             {type === "ONLINE" ? (
               <div className="grid gap-4 rounded-lg border bg-muted/40 p-3 sm:grid-cols-2">

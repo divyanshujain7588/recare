@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { createPatientAction } from "@/server/actions/clinic";
@@ -22,6 +22,12 @@ export function QuickAddPatient() {
   const [v, setV] = useState(EMPTY);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, startTransition] = useTransition();
+  const params = useSearchParams();
+
+  // Opened from the phone "+" menu (?add=1): jump straight to the name field.
+  useEffect(() => {
+    if (params.get("add") === "1") nameRef.current?.focus();
+  }, [params]);
 
   const set = (k: keyof typeof EMPTY, value: string) => {
     setV((s) => ({ ...s, [k]: value }));

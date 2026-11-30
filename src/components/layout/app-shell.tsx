@@ -22,6 +22,11 @@ import {
   MessageSquare,
   BarChart3,
   Bell,
+  Plus,
+  UserPlus,
+  CalendarPlus,
+  ListPlus,
+  Home,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -55,12 +60,22 @@ const ICONS = {
   inbox: MessageSquare,
   reports: BarChart3,
   notifications: Bell,
+  home: Home,
+  addPatient: UserPlus,
+  book: CalendarPlus,
+  walkIn: ListPlus,
 } satisfies Record<string, LucideIcon>;
 
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; badge?: string };
+/** Phone bottom bar: the 3–4 places used all day. Everything else stays in the ☰ menu. */
+export type MobileTab = { href: string; label: string; icon: keyof typeof ICONS };
+/** Actions behind the round "+" button in the phone bottom bar. */
+export type QuickAction = { href: string; label: string; description: string; icon: keyof typeof ICONS };
 
 type Props = {
   nav: NavItem[];
+  mobileTabs?: MobileTab[];
+  quickActions?: QuickAction[];
   panelLabel: string;
   user: { name: string; email: string; roleLabel: string; clinicName: string };
   children: React.ReactNode;
@@ -142,7 +157,89 @@ function UserMenu({ user }: { user: Props["user"] }) {
   );
 }
 
-export function AppShell({ nav, panelLabel, user, children }: Props) {
+
+function MobileTabBar({ tabs, actions }: { tabs: MobileTab[]; actions: QuickAction[] }) {
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  const tab = (t: MobileTab) => {
+    const Icon = ICONS[t.icon];
+    const active = isActive(t.href);
+    return (
+      <Link
+        key={t.href}
+        href={t.href}
+        aria-current={active ? "page" : undefined}
+        className={cn(
+          "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium text-muted-foreground transition-colors",
+          active && "text-primary",
+        )}
+      >
+        <Icon className={cn("size-5", active && "stroke-[2.25]")} />
+        <span className="max-w-full truncate">{t.label}</span>
+      </Link>
+    );
+  };
+  const half = Math.ceil(tabs.length / 2);
+  return (
+    <>
+      <nav
+        aria-label="Quick navigation"
+        className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur supports-[backdrop-filter]:bg-card/85 md:hidden"
+      >
+        <div
+          className="mx-auto grid max-w-md items-end"
+          style={{ gridTemplateColumns: `repeat(${tabs.length + (actions.length ? 1 : 0)}, minmax(0, 1fr))` }}
+        >
+          {actions.length ? tabs.slice(0, half).map(tab) : tabs.map(tab)}
+          {actions.length ? (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => setOpen(true)}
+                aria-label="New"
+                className="-mt-5 mb-1.5 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-card transition-transform active:scale-95"
+              >
+                <Plus className="size-6" />
+              </button>
+            </div>
+          ) : null}
+          {actions.length ? tabs.slice(half).map(tab) : null}
+        </div>
+      </nav>
+      {actions.length ? (
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetContent side="bottom" className="rounded-t-2xl px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <SheetTitle className="px-1 pt-3 text-base">New</SheetTitle>
+            <div className="grid gap-2 pt-2">
+              {actions.map((a) => {
+                const Icon = ICONS[a.icon];
+                return (
+                  <Link
+                    key={a.href}
+                    href={a.href}
+                    onClick={() => setOpen(false)}
+                    className="flex items-center gap-3 rounded-xl border p-3 transition-colors hover:bg-accent active:bg-accent"
+                  >
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-primary">
+                      <Icon className="size-5" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium">{a.label}</span>
+                      <span className="block text-xs text-muted-foreground">{a.description}</span>
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          </SheetContent>
+        </Sheet>
+      ) : null}
+    </>
+  );
+}
+
+export function AppShell({ nav, mobileTabs = [], quickActions = [], panelLabel, user, children }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -233,8 +330,11 @@ export function AppShell({ nav, panelLabel, user, children }: Props) {
             <UserMenu user={user} />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 md:px-6 lg:px-8">{children}</main>
+        <main className={cn("mx-auto w-full max-w-[1400px] flex-1 px-4 py-5 md:px-6 md:py-6 lg:px-8", mobileTabs.length && "pb-28 md:pb-6")}>
+          {children}
+        </main>
       </div>
+      {mobileTabs.length ? <MobileTabBar tabs={mobileTabs} actions={quickActions} /> : null}
     </div>
   );
 }

@@ -30,7 +30,7 @@ test.describe("ReCare plans", () => {
       await admin.goto("/clinic/reports");
       await expect(admin.getByText("Reports and analytics is in the Pro plan")).toBeVisible();
       await admin.goto("/clinic/appointments?new=1");
-      await expect(admin.getByRole("dialog").getByRole("radio", { name: /Online \(off\)/ })).toBeDisabled();
+      await expect(admin.getByRole("dialog").getByRole("radiogroup", { name: "Appointment type" })).toHaveCount(0); // online off: in-person only
 
       await admin.goto("/clinic/settings?tab=plan");
       await admin.getByRole("radio", { name: /Pro Max/ }).click();

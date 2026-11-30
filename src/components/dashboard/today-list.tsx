@@ -40,8 +40,8 @@ export function TodayList({ rows, canCheckIn, canBill }: { rows: TodayRow[]; can
   return (
     <ul className="divide-y">
       {rows.map((r) => (
-        <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-          <span className="w-[4.75rem] shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums">{r.time}</span>
+        <li key={r.id} className="flex items-center gap-3 px-4 py-3">
+          <span className="w-[4.25rem] shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums sm:w-[4.75rem]">{r.time}</span>
           <div className="min-w-0 flex-1">
             <Link href={`/clinic/patients/${r.patient.id}`} className="block truncate font-medium hover:text-primary hover:underline">
               {r.patient.fullName}
@@ -51,27 +51,32 @@ export function TodayList({ rows, canCheckIn, canBill }: { rows: TodayRow[]; can
               {r.online ? " · Online" : ""}
               {r.token ? ` · Token ${r.token}` : ""}
             </span>
+            <span className="mt-1 block sm:hidden">
+              <AppointmentStatusBadge status={r.status} />
+            </span>
           </div>
-          <AppointmentStatusBadge status={r.status} />
-          <div className="flex w-full justify-end gap-2 sm:w-auto">
+          <span className="hidden sm:block">
+            <AppointmentStatusBadge status={r.status} />
+          </span>
+          <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center">
             {r.status === "BOOKED" && canCheckIn ? (
-              <Button size="sm" variant="outline" disabled={pending} onClick={() => checkIn(r.id)} className="flex-1 sm:flex-none">
+              <Button size="sm" variant="outline" disabled={pending} onClick={() => checkIn(r.id)}>
                 {pending ? <Loader2 className="animate-spin" /> : null}
                 Check in
               </Button>
             ) : null}
             {r.bill && r.bill.due > 0 && canBill ? (
-              <Button asChild size="sm" className="flex-1 sm:flex-none">
+              <Button asChild size="sm">
                 <Link href={`/clinic/billing/${r.bill.id}`}>Collect {formatPaise(r.bill.due)}</Link>
               </Button>
             ) : r.status === "COMPLETED" && !r.bill && canBill ? (
-              <Button asChild size="sm" variant="outline" className="flex-1 sm:flex-none">
+              <Button asChild size="sm" variant="outline">
                 <Link href="/clinic/billing">Make bill</Link>
               </Button>
             ) : r.bill && canBill ? (
-              <Button asChild size="sm" variant="ghost" className="flex-1 text-green-700 sm:flex-none">
-                <Link href={`/clinic/billing/${r.bill.id}`}>Paid</Link>
-              </Button>
+              <Link href={`/clinic/billing/${r.bill.id}`} className="px-2 text-xs font-medium text-green-700 hover:underline">
+                Paid
+              </Link>
             ) : null}
           </div>
         </li>

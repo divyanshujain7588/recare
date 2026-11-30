@@ -13,6 +13,20 @@ test.describe("mobile layouts (390 × 844)", () => {
     }
     await page.getByRole("button", { name: "Open navigation" }).click();
     await expect(page.getByRole("dialog").getByRole("link", { name: "Billing" })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // App-style bottom bar: tabs, and "+" opens the quick actions.
+    const bar = page.getByRole("navigation", { name: "Quick navigation" });
+    await expect(bar.getByRole("link", { name: "Home" })).toBeVisible();
+    await bar.getByRole("link", { name: "Patients" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Patient register" })).toBeVisible();
+    await bar.getByRole("button", { name: "New" }).click();
+    await page.getByRole("dialog").getByRole("link", { name: /Book appointment/ }).click();
+    // Forms open as a bottom sheet on phones.
+    const sheet = page.getByRole("dialog", { name: "Book appointment" });
+    await expect(sheet).toBeVisible();
+    const box = (await sheet.boundingBox())!;
+    expect(Math.round(box.y + box.height)).toBeGreaterThanOrEqual(PHONE.height - 2);
   });
 
   test("doctor panel pages fit the screen", async ({ browser }) => {
@@ -22,6 +36,7 @@ test.describe("mobile layouts (390 × 844)", () => {
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await noHorizontalScroll(page);
     }
+    await expect(page.getByRole("navigation", { name: "Quick navigation" }).getByRole("link", { name: "Queue" })).toBeVisible();
   });
 
   test("WhatsApp simulator works on a phone-sized screen", async ({ browser }) => {

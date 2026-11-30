@@ -38,7 +38,7 @@ export default async function DoctorDashboardPage() {
         <StatCard label="Collected today" value={formatPaise(revenue.collectedToday)} hint="Your consultations" icon={Wallet} />
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-3">
+      <div className="mt-4 grid gap-4 md:mt-6 md:gap-6 xl:grid-cols-3">
         <div className="flex flex-col gap-6 xl:col-span-2">
           <Card className="gap-0 py-0">
             <CardHeader className="border-b py-4">
@@ -60,7 +60,7 @@ export default async function DoctorDashboardPage() {
           </Card>
         </div>
 
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-6 max-xl:order-first">
           <Card>
             <CardHeader>
               <CardTitle>Current consultation</CardTitle>

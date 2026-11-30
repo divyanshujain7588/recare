@@ -81,7 +81,7 @@ export function QueueBoard({
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const [walkInOpen, setWalkInOpen] = useState(false);
+  const [walkInOpen, setWalkInOpen] = useState(() => params.get("walkin") === "1" && canManage);
   const [busy, setBusy] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const [now, setNow] = useState(() => Date.now());

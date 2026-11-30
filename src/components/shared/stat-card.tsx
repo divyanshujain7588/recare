@@ -14,13 +14,13 @@ export function StatCard({
   icon: LucideIcon;
 }) {
   return (
-    <Card className="gap-0 px-4 py-4">
+    <Card className="h-full gap-0 px-3 py-3 sm:px-4 sm:py-4">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-sm text-muted-foreground">{label}</p>
-        <Icon className="size-4 text-muted-foreground" />
+        <p className="text-xs text-muted-foreground sm:text-sm">{label}</p>
+        <Icon className="size-4 shrink-0 text-muted-foreground" />
       </div>
-      <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{value}</p>
-      {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
+      <p className="mt-1 text-xl font-semibold tracking-tight tabular-nums sm:mt-2 sm:text-2xl">{value}</p>
+      {hint ? <p className="mt-0.5 truncate text-xs text-muted-foreground sm:mt-1">{hint}</p> : null}
     </Card>
   );
 }

@@ -1,4 +1,4 @@
-import { AppShell, type NavItem } from "@/components/layout/app-shell";
+import { AppShell, type MobileTab, type NavItem } from "@/components/layout/app-shell";
 import { requirePageAccess } from "@/lib/auth/session";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
@@ -14,6 +14,14 @@ const NAV: NavItem[] = [
   { href: "/doctor/availability", label: "Availability", icon: "availability" },
 ];
 
+// Phone bottom bar for doctors.
+const TABS: MobileTab[] = [
+  { href: "/doctor/dashboard", label: "Home", icon: "home" },
+  { href: "/doctor/queue", label: "Queue", icon: "queue" },
+  { href: "/doctor/patients", label: "Patients", icon: "records" },
+  { href: "/doctor/prescriptions", label: "Rx", icon: "prescriptions" },
+];
+
 export default async function DoctorLayout({ children }: LayoutProps<"/doctor">) {
   const actor = await requirePageAccess("doctorPanel.access");
   const open = await db.whatsAppConversation.count({
@@ -25,6 +33,7 @@ export default async function DoctorLayout({ children }: LayoutProps<"/doctor">)
   return (
     <AppShell
       nav={nav}
+      mobileTabs={TABS}
       panelLabel="Doctor Panel"
       user={{ name: actor.name, email: actor.email, roleLabel: ROLE_LABELS[actor.role], clinicName: actor.clinicName }}
     >

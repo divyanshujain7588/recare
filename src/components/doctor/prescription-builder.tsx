@@ -245,8 +245,8 @@ export function PrescriptionBuilder({
                     <Trash2 />
                   </Button>
                 </div>
-                <div className="grid gap-3 sm:grid-cols-6">
-                  <FormField label="Medicine name" error={errors[`items.${i}.medicineName`]} className="sm:col-span-3">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
+                  <FormField label="Medicine name" error={errors[`items.${i}.medicineName`]} className="col-span-2 sm:col-span-3">
                     <Input value={r.medicineName} onChange={(e) => update(r.key, { medicineName: e.target.value })} placeholder="e.g. Paracetamol 650" />
                   </FormField>
                   <FormField label="Dosage" error={errors[`items.${i}.dosage`]} className="sm:col-span-1">
@@ -272,7 +272,7 @@ export function PrescriptionBuilder({
                       ))}
                     </select>
                   </FormField>
-                  <FormField label="Instructions" error={errors[`items.${i}.instructions`]} className="sm:col-span-4">
+                  <FormField label="Instructions" error={errors[`items.${i}.instructions`]} className="col-span-2 sm:col-span-4">
                     <Input value={r.instructions} onChange={(e) => update(r.key, { instructions: e.target.value })} placeholder="Optional" />
                   </FormField>
                 </div>

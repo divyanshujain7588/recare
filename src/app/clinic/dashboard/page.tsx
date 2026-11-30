@@ -33,15 +33,16 @@ export default async function ClinicDashboardPage() {
         description={formatDateKey(data.today)}
         actions={
           <>
+            {/* On phones these live behind the "+" in the bottom bar. */}
             {canRegister ? (
-              <Button asChild>
+              <Button asChild className="max-md:hidden">
                 <Link href="/clinic/patients?new=1">
                   <UserPlus /> Register patient
                 </Link>
               </Button>
             ) : null}
             {canBook ? (
-              <Button asChild variant="outline">
+              <Button asChild variant="outline" className="max-md:hidden">
                 <Link href="/clinic/appointments?new=1">
                   <CalendarCheck /> Book appointment
                 </Link>
@@ -56,7 +57,7 @@ export default async function ClinicDashboardPage() {
         <StatCard label="Waiting now" value={stats.waiting} hint="Checked in, not yet seen" icon={Clock} />
         <StatCard label="Bills to collect" value={formatPaise(stats.dueAmount)} hint={`${stats.dueCount} bill${stats.dueCount === 1 ? "" : "s"}`} icon={IndianRupee} />
         <Link href="/clinic/follow-ups" className="rounded-xl transition-colors hover:bg-accent/40">
-          <StatCard label="Follow-ups this week" value={stats.followUpsDue} hint="Reminder goes on WhatsApp" icon={CalendarCheck2} />
+          <StatCard label="Follow-ups" value={stats.followUpsDue} hint="Next 7 days" icon={CalendarCheck2} />
         </Link>
       </div>
 
