@@ -175,7 +175,7 @@ export function BookAppointmentDialog({
                 {(
                   [
                     { v: "IN_PERSON", label: "In-person", icon: Building2, disabled: false },
-                    { v: "ONLINE", label: onlineAllowed ? "Online" : "Online (Pro)", icon: Video, disabled: !onlineAllowed || (doctor ? !doctor.isAvailableOnline : false) },
+                    { v: "ONLINE", label: onlineAllowed ? "Online" : "Online (off)", icon: Video, disabled: !onlineAllowed || (doctor ? !doctor.isAvailableOnline : false) },
                   ] as const
                 ).map((o) => (
                   <button

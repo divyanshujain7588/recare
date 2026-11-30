@@ -55,6 +55,97 @@ export async function getInvoiceDefaults(actor: ActorContext, appointmentId: str
   return appt;
 }
 
+type InvoiceLine = { kind: Prisma.InvoiceItemCreateWithoutInvoiceInput["kind"]; description: string; quantity: number; unitPrice: number };
+
+/** Creates an invoice (and queues its WhatsApp notice) inside a transaction. Callers check permissions. */
+export async function createInvoiceTx(
+  tx: Prisma.TransactionClient,
+  input: {
+    clinicId: string;
+    appointmentId: string;
+    patientId: string;
+    items: InvoiceLine[];
+    totals: ReturnType<typeof computeInvoiceTotals>;
+    notes: string | null;
+    createdById: string | null;
+  },
+) {
+  const clinic = await tx.clinic.update({
+    where: { id: input.clinicId },
+    data: { invoiceSeq: { increment: 1 } },
+    select: { code: true, invoiceSeq: true },
+  });
+  const invoice = await tx.invoice.create({
+    data: {
+      clinicId: input.clinicId,
+      invoiceNumber: `INV-${clinic.code}-${String(clinic.invoiceSeq).padStart(6, "0")}`,
+      patientId: input.patientId,
+      appointmentId: input.appointmentId,
+      subtotal: input.totals.subtotal,
+      discount: input.totals.discount,
+      tax: 0,
+      total: input.totals.total,
+      amountPaid: 0,
+      status: invoiceStatusFor(input.totals.total, 0),
+      issuedAt: new Date(),
+      notes: input.notes,
+      createdById: input.createdById,
+      items: {
+        create: input.items.map((it, i) => ({
+          clinicId: input.clinicId,
+          kind: it.kind,
+          description: it.description,
+          quantity: it.quantity,
+          unitPrice: it.unitPrice,
+          amount: input.totals.lineAmounts[i]!,
+          sortOrder: i,
+        })),
+      },
+    },
+    select: { id: true, invoiceNumber: true, total: true },
+  });
+  const notice = await queueInvoiceNotice(tx, invoice.id);
+  return { invoice, notice };
+}
+
+/**
+ * The bill is made the moment the doctor completes the visit: one line with the doctor's consultation fee.
+ * Skipped when the fee is zero or the visit already has a bill. Reception then only records the payment.
+ */
+export async function autoBillVisit(tx: Prisma.TransactionClient, actor: ActorContext, appointmentId: string) {
+  const appt = await tx.appointment.findFirst({
+    where: { id: appointmentId, clinicId: actor.clinicId },
+    select: {
+      id: true,
+      type: true,
+      patientId: true,
+      invoice: { select: { id: true } },
+      doctor: { select: { consultationFee: true, user: { select: { name: true } } } },
+    },
+  });
+  if (!appt || appt.invoice || appt.doctor.consultationFee <= 0) return null;
+  const items: InvoiceLine[] = [
+    {
+      kind: "CONSULTATION",
+      description: `${appt.type === "ONLINE" ? "Online consultation" : "Consultation"} - ${appt.doctor.user.name}`,
+      quantity: 1,
+      unitPrice: appt.doctor.consultationFee,
+    },
+  ];
+  const totals = computeInvoiceTotals(items, 0);
+  const res = await createInvoiceTx(tx, {
+    clinicId: actor.clinicId,
+    appointmentId: appt.id,
+    patientId: appt.patientId,
+    items,
+    totals,
+    notes: null,
+    createdById: actorUserId(actor),
+  });
+  await audit(tx, actor, "invoice.auto", "Invoice", res.invoice.id, { total: res.invoice.total, appointmentId: appt.id });
+  return res.notice;
+}
+
 export async function createInvoice(actor: ActorContext, raw: unknown) {
   assertCan(actor, "billing.manage");
   const input = invoiceCreateSchema.parse(raw);
@@ -79,43 +170,18 @@ export async function createInvoice(actor: ActorContext, raw: unknown) {
   let notice: string | null = null;
   try {
     const created = await db.$transaction(async (tx) => {
-      const clinic = await tx.clinic.update({
-        where: { id: actor.clinicId },
-        data: { invoiceSeq: { increment: 1 } },
-        select: { code: true, invoiceSeq: true },
+      const res = await createInvoiceTx(tx, {
+        clinicId: actor.clinicId,
+        appointmentId: appt.id,
+        patientId: appt.patientId,
+        items: input.items.map((it) => ({ kind: it.kind, description: it.description, quantity: it.quantity, unitPrice: rupeesToPaise(it.unitPriceRupees) })),
+        totals,
+        notes: input.notes ?? null,
+        createdById: actorUserId(actor),
       });
-      const invoice = await tx.invoice.create({
-        data: {
-          clinicId: actor.clinicId,
-          invoiceNumber: `INV-${clinic.code}-${String(clinic.invoiceSeq).padStart(6, "0")}`,
-          patientId: appt.patientId,
-          appointmentId: appt.id,
-          subtotal: totals.subtotal,
-          discount: totals.discount,
-          tax: 0,
-          total: totals.total,
-          amountPaid: 0,
-          status: invoiceStatusFor(totals.total, 0),
-          issuedAt: new Date(),
-          notes: input.notes ?? null,
-          createdById: actorUserId(actor),
-          items: {
-            create: input.items.map((it, i) => ({
-              clinicId: actor.clinicId,
-              kind: it.kind,
-              description: it.description,
-              quantity: it.quantity,
-              unitPrice: rupeesToPaise(it.unitPriceRupees),
-              amount: totals.lineAmounts[i]!,
-              sortOrder: i,
-            })),
-          },
-        },
-        select: { id: true, invoiceNumber: true, total: true },
-      });
-      notice = await queueInvoiceNotice(tx, invoice.id);
-      await audit(tx, actor, "invoice.create", "Invoice", invoice.id, { total: invoice.total, appointmentId: appt.id });
-      return invoice;
+      notice = res.notice;
+      await audit(tx, actor, "invoice.create", "Invoice", res.invoice.id, { total: res.invoice.total, appointmentId: appt.id });
+      return res.invoice;
     });
     await deliverNotifications([notice]);
     return created;

@@ -131,6 +131,16 @@ export async function updateClinicProfileAction(input: unknown) {
   }, "Clinic profile saved");
 }
 
+export async function setEnabledFeaturesAction(input: unknown) {
+  return toResult(async () => {
+    const actor = await requireActor("settings.manage");
+    const res = await settings.setEnabledFeatures(actor, input);
+    revalidatePath("/clinic", "layout");
+    revalidatePath("/doctor", "layout");
+    return res;
+  }, "Features updated");
+}
+
 export async function createStaffAction(input: unknown) {
   return toResult(async () => {
     const actor = await requireActor("staff.manage");

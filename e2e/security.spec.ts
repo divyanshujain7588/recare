@@ -29,15 +29,23 @@ test.describe("access control", () => {
   });
 
   test("reception never sees the escalated medical question", async ({ browser }) => {
-    const reception = await signedIn(browser, "reception");
-    await reception.goto("/clinic/inbox?status=ESCALATED");
-    await reception.getByRole("listitem").first().getByRole("link").click();
-    await expect(reception.getByText(/Medical message\. Visible only to the doctor/).first()).toBeVisible();
-    await expect(reception.getByText(/mild fever on day 3/)).toHaveCount(0);
+    // "Doctor answers on WhatsApp" is an extra feature: switch it on for this test.
+    const db = e2eDb();
+    await db.clinic.updateMany({ data: { enabledFeatures: "doctorEscalation" } });
+    try {
+      const reception = await signedIn(browser, "reception");
+      await reception.goto("/clinic/inbox?status=ESCALATED");
+      await reception.getByRole("listitem").first().getByRole("link").click();
+      await expect(reception.getByText(/Medical message\. Visible only to the doctor/).first()).toBeVisible();
+      await expect(reception.getByText(/mild fever on day 3/)).toHaveCount(0);
 
-    const doctor = await signedIn(browser, "doctor");
-    await doctor.goto("/doctor/messages");
-    await expect(doctor.getByText(/mild fever on day 3/)).toBeVisible();
+      const doctor = await signedIn(browser, "doctor");
+      await doctor.goto("/doctor/messages");
+      await expect(doctor.getByText(/mild fever on day 3/)).toBeVisible();
+    } finally {
+      await db.clinic.updateMany({ data: { enabledFeatures: "" } });
+      await db.$disconnect();
+    }
   });
 
   test("simulator documents only open from the patient's own chat", async ({ browser }) => {

@@ -305,6 +305,9 @@ export async function queueVisitCompleted(tx: Tx, appointmentId: string, followU
 
 // ─── Scheduled reminders ────────────────────────────────────────────────
 
+/** The follow-up reminder goes this many days before the follow-up date. */
+export const FOLLOW_UP_DAYS_BEFORE = 2;
+
 export type ReminderRun = { appointmentReminders: number; followUps: number; medicineReminders: number; delivered: number; skipped: number };
 
 /**
@@ -341,9 +344,9 @@ export async function runScheduledReminders(clinicId: string, opts: { lookaheadH
     ids.push(id);
   }
 
-  // 2. Follow-ups due within the horizon (at least tomorrow) and not booked yet. (Pro and Pro Max.)
-  const followUpsOn = await clinicHas(clinicId, "followUps");
-  const followUpUntil = toDateKey(new Date(Math.max(horizon.getTime(), now.getTime() + 24 * 3600_000)));
+  // 2. Follow-ups not booked yet: one WhatsApp reminder FOLLOW_UP_DAYS_BEFORE days ahead (every plan).
+  //    The dedupe key makes it go once, on the first run inside that window.
+  const followUpUntil = toDateKey(new Date(Math.max(horizon.getTime(), now.getTime() + FOLLOW_UP_DAYS_BEFORE * 24 * 3600_000)));
   const followUps = await db.consultation.findMany({
     where: {
       clinicId,
@@ -353,7 +356,7 @@ export async function runScheduledReminders(clinicId: string, opts: { lookaheadH
     },
     select: { id: true, patientId: true, appointmentId: true, followUpDate: true, doctorId: true, doctor: { select: { user: { select: { name: true } } } } },
   });
-  for (const c of followUpsOn ? followUps : []) {
+  for (const c of followUps) {
     const id = await enqueue(db, {
       clinicId,
       patientId: c.patientId,

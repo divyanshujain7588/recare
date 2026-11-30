@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { addDays, isValidDateKey, startOfWeek, toDateKey } from "@/lib/time";
 import { listAppointments, listDoctors } from "@/server/services/appointments";
 import { getScheduleOverview } from "@/server/services/availability";
-import { hasFeature } from "@/lib/plans";
+import { featureOn } from "@/lib/plans";
 import { PageHeader } from "@/components/shared/page-header";
 import { AppointmentsWorkspace } from "@/components/appointments/appointments-workspace";
 
@@ -74,7 +74,7 @@ export default async function AppointmentsPage({ searchParams }: PageProps<"/cli
         openNew={str(sp.new) === "1"}
         initialPatient={initialPatient}
         schedule={schedule}
-        onlineAllowed={hasFeature(actor.clinicPlan, "onlineConsult")}
+        onlineAllowed={featureOn(actor, "onlineConsult")}
       />
     </>
   );

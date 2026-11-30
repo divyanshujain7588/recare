@@ -47,6 +47,17 @@ Google sign-in appears on the login page once `GOOGLE_CLIENT_ID` / `GOOGLE_CLIEN
 
 ## Features
 
+Built for **small clinics**. Three things come first:
+1. **Easy patient register:** a register-book style list that replaces the Excel sheet. Add a patient in one line
+   (name, mobile, age, M/F/O, Enter). Each row shows last visit, next follow-up and any bill due, with **Book** and **Collect** buttons.
+2. **Bill made on the spot:** when the doctor completes the visit, the bill (doctor's fee) is created automatically and sent on WhatsApp.
+   Reception only taps **Collect ₹…** on the dashboard or register.
+3. **Follow-up messages on WhatsApp:** a thank-you right after the visit, and a reminder **2 days before** the follow-up date.
+
+The dashboard is kept light (today's patients, waiting, bills to collect, follow-ups) and every screen works on a phone.
+Anything beyond that is an **extra feature, off by default**, that a Clinic Admin can switch on in **Settings › Clinic profile › Extra features**
+(only the extras the plan includes can be switched on).
+
 **Every plan (Basic = the MVP)**
 - Patients: register (auto ID), search, edit, WhatsApp consent and STOP status
 - Appointments: list and week calendar, doctor hours / breaks / leave respected, reschedule, cancel, no-show, double-booking blocked
@@ -59,9 +70,11 @@ Google sign-in appears on the login page once `GOOGLE_CLIENT_ID` / `GOOGLE_CLIEN
 - Notification engine: provider interface with a mock WhatsApp provider, database queue with dedupe keys, consent checks
 - Settings: clinic profile, staff (with plan doctor limit), roles and permissions, plan
 
-**Pro** adds follow-up management, online consultations (audio / video / chat with meeting links), clinical questions escalated to a doctor,
-reports and analytics, patient feedback. **Pro Max** adds the audit log, notification controls, unlimited doctors and lab tests (coming soon).
-Plans are defined in `src/lib/plans.ts` and enforced on the server; prices are not decided yet.
+Follow-ups (list + 2-day WhatsApp reminder) are in every plan. **Pro** makes these extras available: online consultations
+(audio / video / chat with meeting links), clinical questions escalated to a doctor, reports and analytics, patient feedback.
+**Pro Max** adds the audit log, notification controls, unlimited doctors and lab tests (coming soon). Plans are defined in
+`src/lib/plans.ts`; a feature works only when the plan includes it **and** the clinic has switched it on (`Clinic.enabledFeatures`),
+checked on the server. Prices are not decided yet.
 
 ## Architecture
 

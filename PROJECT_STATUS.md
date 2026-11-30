@@ -2,6 +2,22 @@
 
 **Phase 3 (final MVP phase): complete** · ReCare · last updated 2026-11-29
 
+## Small-clinic focus (2026-11-30)
+
+ReCare is sold to small clinics, so the app is simple by default and built around three things:
+
+- **Easy patient register** (`/clinic/patients`): one-line add (name, mobile, age, M/F/O), a register-style table on laptop and cards
+  on phone, with last visit, next follow-up and bill due on every row, plus **Book** and **Collect ₹…** buttons.
+- **Bill made on the spot:** completing a consultation creates the invoice with the doctor's fee (`autoBillVisit`) and sends it on
+  WhatsApp. Reception collects from the dashboard or the register. Doctors with no fee are billed by hand as before.
+- **Follow-up messages:** thank-you right after the visit; follow-up reminder **2 days before** the date (`FOLLOW_UP_DAYS_BEFORE`),
+  once, in every plan (follow-ups are core now).
+- **Light dashboards:** 4 cards (today's patients, waiting, bills to collect, follow-ups) and one "Today" list with the next step per
+  patient. Doctor dashboard: 4 cards, current patient, today's schedule. Charts removed.
+- **Extra features off by default:** online consultations, doctor answers on WhatsApp, reports, feedback, audit log and notification
+  controls are switched on per clinic in **Settings › Clinic profile › Extra features** (`Clinic.enabledFeatures`, migration
+  `20261130150000_clinic_feature_switches`). A feature works only when the plan includes it and the clinic has switched it on.
+
 ## Phase 3: implemented
 
 ### WhatsApp bot simulator (`/demo/whatsapp`, demo mode only)

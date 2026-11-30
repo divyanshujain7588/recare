@@ -7,6 +7,7 @@ import { appointmentIdSchema, consultationSchema, medicalHistorySchema } from "@
 import { PATIENT_BASIC_SELECT } from "./patients";
 import { beginConsultation } from "./queue";
 import { assertCan, audit, type ActorContext } from "./context";
+import { autoBillVisit } from "./billing";
 
 /**
  * Medical-record access rules (enforced here, not in the UI):
@@ -204,6 +205,7 @@ export async function completeConsultation(actor: ActorContext, raw: unknown) {
   if (Object.keys(errors).length) throw new AppError("VALIDATION", "Please fix the highlighted fields.", errors);
 
   let notice: string | null = null;
+  let billNotice: string | null = null;
   const result = await db.$transaction(async (tx) => {
     const now = new Date();
     const res = await tx.consultation.updateMany({
@@ -217,13 +219,15 @@ export async function completeConsultation(actor: ActorContext, raw: unknown) {
     }
     // "Thank you" message: no medical content, only the follow-up date if one was set.
     notice = await queueVisitCompleted(tx, appt.id, input.followUpDate ?? null);
+    // The bill is ready the moment the patient walks out; reception only collects the payment.
+    billNotice = await autoBillVisit(tx, actor, appt.id);
     await audit(tx, actor, "consultation.complete", "Consultation", consultationId, {
       appointmentId: appt.id,
       followUp: !!input.followUpDate,
     });
     return { consultationId };
   });
-  await deliverNotifications([notice]);
+  await deliverNotifications([notice, billNotice]);
   return result;
 }
 

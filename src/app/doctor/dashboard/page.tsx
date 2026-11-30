@@ -1,17 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarClock, CalendarDays, CheckCircle2, Clock, IndianRupee, Stethoscope, Wallet } from "lucide-react";
+import { CalendarDays, CheckCircle2, Clock, Stethoscope, Wallet } from "lucide-react";
 import { requirePageAccess } from "@/lib/auth/session";
 import { getDoctorDashboard } from "@/server/services/dashboard";
 import { formatPaise } from "@/lib/format";
-import { formatDateKey, formatTime, toDateKey } from "@/lib/time";
+import { formatDateKey, formatTime } from "@/lib/time";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { AutoRefresh } from "@/components/shared/auto-refresh";
 import { AppointmentTypeLabel } from "@/components/shared/status-badge";
 import { AppointmentsTable } from "@/components/appointments/appointments-table";
-import { ActivityChart } from "@/components/dashboard/activity-chart";
 import { CallNextButton, ConsultationLink } from "@/components/doctor/doctor-actions";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -32,13 +31,11 @@ export default async function DoctorDashboardPage() {
         actions={<CallNextButton disabled={!stats.waiting || !!data.current} />}
       />
 
-      <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-3 xl:grid-cols-6">
-        <StatCard label="Today's appointments" value={stats.todayAppointments} hint={`${stats.onlineToday} online`} icon={CalendarDays} />
+      <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
         <StatCard label="Waiting for you" value={stats.waiting} hint="Checked in at reception" icon={Clock} />
-        <StatCard label="Completed today" value={stats.completedToday} hint={`${revenue.consultationsMonth} this month`} icon={CheckCircle2} />
-        <StatCard label="Upcoming" value={stats.upcoming} hint="Booked, from now on" icon={CalendarClock} />
-        <StatCard label="Revenue today" value={formatPaise(revenue.collectedToday)} hint={`Billed ${formatPaise(revenue.billedToday)}`} icon={Wallet} />
-        <StatCard label="Revenue this month" value={formatPaise(revenue.collectedMonth)} hint="Your consultations only" icon={IndianRupee} />
+        <StatCard label="Today's patients" value={stats.todayAppointments} hint={`${stats.onlineToday} online`} icon={CalendarDays} />
+        <StatCard label="Seen today" value={stats.completedToday} hint="Bill made automatically" icon={CheckCircle2} />
+        <StatCard label="Collected today" value={formatPaise(revenue.collectedToday)} hint="Your consultations" icon={Wallet} />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
@@ -58,25 +55,6 @@ export default async function DoctorDashboardPage() {
                 />
               ) : (
                 <EmptyState icon={CalendarDays} title="No appointments today" />
-              )}
-            </CardContent>
-          </Card>
-
-          <Card className="gap-0 py-0">
-            <CardHeader className="flex flex-row items-center justify-between border-b py-4">
-              <div>
-                <CardTitle>Upcoming appointments</CardTitle>
-                <CardDescription>Next booked visits after today</CardDescription>
-              </div>
-              <Button asChild variant="outline" size="sm">
-                <Link href="/doctor/appointments">Schedule</Link>
-              </Button>
-            </CardHeader>
-            <CardContent className="px-0">
-              {data.upcoming.length ? (
-                <AppointmentsTable rows={data.upcoming} showDate showDoctor={false} patientHrefBase="/doctor/patients" />
-              ) : (
-                <EmptyState icon={CalendarClock} title="Nothing booked ahead" />
               )}
             </CardContent>
           </Card>
@@ -115,16 +93,6 @@ export default async function DoctorDashboardPage() {
                   <CallNextButton disabled={!stats.waiting} />
                 </div>
               )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Your last 7 days</CardTitle>
-              <CardDescription>Appointments by outcome</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ActivityChart data={data.chart} today={toDateKey()} />
             </CardContent>
           </Card>
         </div>

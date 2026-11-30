@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { conflict, notFound } from "@/lib/errors";
+import { toDateKey } from "@/lib/time";
 import { patientSchema, type patientFilterSchema } from "@/lib/validation/schemas";
 import { actorUserId, assertCan, audit, type ActorContext } from "./context";
 
@@ -64,6 +65,18 @@ export async function listPatients(actor: ActorContext, filters: Filters) {
           take: 1,
         },
         _count: { select: { appointments: true } },
+        // Register columns: next follow-up date (no medical content) and any bill still to collect.
+        consultations: {
+          where: { status: "COMPLETED", followUpDate: { gte: toDateKey() } },
+          select: { followUpDate: true },
+          orderBy: { followUpDate: "asc" },
+          take: 1,
+        },
+        invoices: {
+          where: { status: { in: ["UNPAID", "PARTIALLY_PAID"] } },
+          select: { id: true, total: true, amountPaid: true },
+          orderBy: { issuedAt: "desc" },
+        },
       },
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * PATIENT_PAGE_SIZE,

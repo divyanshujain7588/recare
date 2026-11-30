@@ -12,18 +12,18 @@ import { AutoRefresh } from "@/components/shared/auto-refresh";
 import { ConversationStatusBadge } from "@/components/whatsapp/status";
 import { DoctorChat } from "@/components/whatsapp/doctor-chat";
 import { LockedFeature } from "@/components/plans/locked-feature";
-import { hasFeature } from "@/lib/plans";
+import { featureOn } from "@/lib/plans";
 import { Card } from "@/components/ui/card";
 
 export const metadata: Metadata = { title: "Patient questions" };
 
 export default async function DoctorMessagesPage({ searchParams }: PageProps<"/doctor/messages">) {
   const actor = await requirePageAccess("clinicalInbox.view");
-  if (!hasFeature(actor.clinicPlan, "doctorEscalation")) {
+  if (!featureOn(actor, "doctorEscalation")) {
     return (
       <>
         <PageHeader title="Patient questions" description="Medical questions from WhatsApp, routed privately to you." />
-        <LockedFeature feature="doctorEscalation" showPlansLink={false} />
+        <LockedFeature feature="doctorEscalation" plan={actor.clinicPlan} showPlansLink={false} />
       </>
     );
   }

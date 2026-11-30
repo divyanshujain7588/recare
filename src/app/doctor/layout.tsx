@@ -2,7 +2,7 @@ import { AppShell, type NavItem } from "@/components/layout/app-shell";
 import { requirePageAccess } from "@/lib/auth/session";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
-import { hasFeature } from "@/lib/plans";
+import { featureOn } from "@/lib/plans";
 
 const NAV: NavItem[] = [
   { href: "/doctor/dashboard", label: "Dashboard", icon: "dashboard" },
@@ -19,7 +19,7 @@ export default async function DoctorLayout({ children }: LayoutProps<"/doctor">)
   const open = await db.whatsAppConversation.count({
     where: { clinicId: actor.clinicId, escalatedToId: actor.doctorProfileId ?? "__none__", status: "ESCALATED" },
   });
-  const nav = NAV.filter((n) => n.href !== "/doctor/messages" || hasFeature(actor.clinicPlan, "doctorEscalation")).map((n) =>
+  const nav = NAV.filter((n) => n.href !== "/doctor/messages" || featureOn(actor, "doctorEscalation")).map((n) =>
     n.href === "/doctor/messages" && open ? { ...n, badge: String(open) } : n,
   );
   return (

@@ -169,7 +169,6 @@ export async function createAppointment(actor: ActorContext, raw: unknown, opts:
   });
   if (!patient) throw notFound("Patient");
   if (input.type === "ONLINE") await assertFeature(actor.clinicId, "onlineConsult");
-  if (input.followUpOfId) await assertFeature(actor.clinicId, "followUps");
   if (input.followUpOfId) {
     const original = await db.appointment.findFirst({
       where: { id: input.followUpOfId, clinicId: actor.clinicId, patientId: patient.id, status: "COMPLETED" },

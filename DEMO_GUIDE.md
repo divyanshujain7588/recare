@@ -24,7 +24,7 @@ book him for tomorrow and use the queue step with one of today's seeded patients
 ## The script
 
 **0:00 – Patient books on WhatsApp** (window 1)
-Tap **Book appointment** → **Dr. Arjun Deshpande** → a date → a time → **Visit the clinic** → **Confirm booking**.
+Tap **Book appointment** → **Dr. Arjun Deshpande** → a date → a time → **Confirm booking**.
 Point out: buttons, ticks (sent / delivered / read), "Booked!" reply. No app download, no AI: a fixed menu.
 
 **0:45 – Reception sees it** (window 2)
@@ -38,17 +38,19 @@ then **Complete consultation**. Click **Download PDF** to show the prescription.
 **2:45 – Patient receives the prescription** (window 1)
 The chat shows "has issued your prescription" with a PDF and the thank-you message with **Rate your visit**.
 
-**3:15 – Reception bills and takes payment** (window 2)
-**Billing** → **Ready to bill** → **Bill** → add a line item or discount → **Create invoice** → **Record payment** (UPI).
-Window 1 shows the bill and "We received …". The **Dashboard** now shows the visit and the collection.
+**3:15 – The bill is already made; reception collects it** (window 2)
+The bill was created the moment the doctor completed the visit. On the **Dashboard**, Asha's row shows **Collect ₹500** →
+**Record payment** (UPI). Window 1 shows the bill and "We received …". Also show **Patients**: the register, one-line add,
+next follow-up and bill due on each row.
 
 **4:00 – Privacy and inbox** (window 2)
 **WhatsApp inbox** → **With doctor**: a patient's medical question shows as 🔒 "Medical message", reception cannot read it.
-(In window 3, **Patient questions** shows the full question to Dr. Arjun only.)
+(Doctor answers on WhatsApp is an extra: switch it on in Settings to show **Patient questions** for Dr. Arjun.)
 
-**4:30 – Reminders and plans** (sign in as `admin@sanjeevani.test`)
-**Notifications** → **Run reminders now** sends appointment, follow-up and medicine reminders once (run it twice: 0 new).
-**Settings › Plan**: click Basic / Pro / Pro Max to show what each includes; WhatsApp is in all three.
+**4:30 – Simple by default, extras when needed** (sign in as `admin@sanjeevani.test`)
+**Settings › Clinic profile › Extra features**: everything beyond the basics starts off. Switch on **Reports and analytics** and the
+**Reports** menu appears. Switch on **Notification controls**, open **Notifications** → **Run reminders now**: the follow-up reminder
+goes 2 days before the date, once (run it twice: 0 new). **Settings › Plan**: Basic / Pro / Pro Max; WhatsApp is in all three.
 Also show the public landing page: https://divyanshujain7588.github.io/recare/
 
 ## Extra talking points (if asked)

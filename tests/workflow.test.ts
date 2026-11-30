@@ -101,35 +101,28 @@ describe("end-to-end clinic visit", () => {
     expect(done.queueEntry?.status).toBe("COMPLETED");
     expect(done.consultation?.temperatureC).toBe(38.4);
 
-    // Reception sees the follow-up date (no medical notes) and the visit as ready to bill.
+    // Reception sees the follow-up date (no medical notes).
     const followUps = await listFollowUps(c.asReceptionist);
     expect(followUps.map((f) => f.followUpDate)).toEqual(["2026-12-08"]);
-    expect((await getClinicDashboard(c.asReceptionist)).stats.readyToBill).toBe(1);
 
-    // 7. Reception creates the bill: fee + one extra item, with a discount.
-    const invoice = await createInvoice(c.asReceptionist, {
-      appointmentId: appt.id,
-      items: [
-        { kind: "CONSULTATION", description: "Consultation", quantity: 1, unitPriceRupees: 500 },
-        { kind: "PROCEDURE", description: "Nebulisation", quantity: 1, unitPriceRupees: 250 },
-      ],
-      discountRupees: 50,
-    });
-    expect(invoice.total).toBe(70000);
+    // 7. The bill was made the moment the doctor completed the visit (doctor's fee, ₹500).
+    const invoice = await db.invoice.findUniqueOrThrow({ where: { appointmentId: appt.id } });
+    expect(invoice).toMatchObject({ total: 50000, status: "UNPAID" });
+    expect((await getClinicDashboard(c.asReceptionist)).stats).toMatchObject({ dueCount: 1, dueAmount: 50000 });
+    await expectAppError(createInvoice(c.asReceptionist, { appointmentId: appt.id, items: [{ kind: "OTHER", description: "x", quantity: 1, unitPriceRupees: 1 }] }), "CONFLICT");
 
     // 8. Reception records payment.
-    const pay = await recordPayment(c.asReceptionist, { invoiceId: invoice.id, amountRupees: 700, method: "UPI", reference: "UPI42" });
+    const pay = await recordPayment(c.asReceptionist, { invoiceId: invoice.id, amountRupees: 500, method: "UPI", reference: "UPI42" });
     expect(pay.status).toBe("PAID");
 
     // Both dashboards reflect it.
     const clinicDash = await getClinicDashboard(c.asAdmin);
-    expect(clinicDash.stats.completedToday).toBe(1);
-    expect(clinicDash.stats.readyToBill).toBe(0);
-    expect(clinicDash.revenue?.collectedToday).toBe(70000);
+    expect(clinicDash.stats).toMatchObject({ completedToday: 1, dueCount: 0, dueAmount: 0 });
+    expect((await getRevenue(c.asAdmin)).collectedToday).toBe(50000);
     const doctorDash = await getDoctorDashboard(c.asDoctor);
     expect(doctorDash.stats.completedToday).toBe(1);
-    expect(doctorDash.revenue.collectedToday).toBe(70000);
-    expect((await getRevenue(c.asDoctor)).collectedMonth).toBe(70000);
+    expect(doctorDash.revenue.collectedToday).toBe(50000);
+    expect((await getRevenue(c.asDoctor)).collectedMonth).toBe(50000);
 
     // The patient received each event once through the mock WhatsApp provider, with no diagnosis in any message.
     const notes = await db.notification.findMany({ where: { patientId: patient.id }, orderBy: { createdAt: "asc" } });
@@ -141,7 +134,7 @@ describe("end-to-end clinic visit", () => {
 
     // Every step was audited.
     const actions = (await db.auditLog.findMany({ where: { clinicId: c.clinic.id }, select: { action: true } })).map((r) => r.action);
-    for (const a of ["patient.create", "appointment.create", "queue.checkIn", "queue.callNext", "prescription.issue", "consultation.complete", "invoice.create", "payment.record"]) {
+    for (const a of ["patient.create", "appointment.create", "queue.checkIn", "queue.callNext", "prescription.issue", "consultation.complete", "invoice.auto", "payment.record"]) {
       expect(actions).toContain(a);
     }
   });

@@ -61,7 +61,24 @@ describe("invoices and payments", () => {
     a = await makeClinic("A");
     b = await makeClinic("B");
     const p = await makePatient(a.clinic.id);
+    // These tests build bills by hand, so this doctor has no fee and no bill is made automatically.
+    await db.doctorProfile.update({ where: { id: a.doctor.id }, data: { consultationFee: 0 } });
     appointmentId = await completedVisit(a, p.id);
+  });
+
+  it("makes the bill automatically when the doctor completes the visit", async () => {
+    await db.doctorProfile.update({ where: { id: a.doctor.id }, data: { consultationFee: 60000 } });
+    const p = await makePatient(a.clinic.id, "Auto Bill");
+    const visit = await completedVisit(a, p.id);
+    const inv = await db.invoice.findUniqueOrThrow({ where: { appointmentId: visit }, include: { items: true } });
+    expect(inv).toMatchObject({ total: 60000, amountPaid: 0, status: "UNPAID" });
+    expect(inv.items).toHaveLength(1);
+    expect(inv.items[0]).toMatchObject({ kind: "CONSULTATION", unitPrice: 60000 });
+    // The patient gets the bill on WhatsApp, and reception cannot bill the same visit twice.
+    expect(await db.notification.count({ where: { patientId: p.id, type: "INVOICE" } })).toBe(1);
+    await expectAppError(createInvoice(a.asReceptionist, { appointmentId: visit, items }), "CONFLICT");
+    // A visit by a doctor with no fee is left for reception to bill.
+    expect(await db.invoice.findUnique({ where: { appointmentId } })).toBeNull();
   });
 
   it("creates an invoice with correct totals and a sequential number", async () => {

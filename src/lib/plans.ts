@@ -7,7 +7,6 @@
 export type PlanId = "BASIC" | "PRO" | "PRO_MAX";
 
 export type Feature =
-  | "followUps"
   | "onlineConsult"
   | "doctorEscalation"
   | "reports"
@@ -25,13 +24,14 @@ export const CORE_FEATURES = [
   "Digital prescriptions with PDF",
   "Billing, invoices and cash / UPI / card payments",
   "WhatsApp bot: patients book, reschedule and cancel",
+  "Bill made automatically when the doctor completes the visit",
+  "Follow-up list, with a WhatsApp reminder 2 days before the follow-up date",
   "WhatsApp: thank-you, prescription and bill sent to the patient",
   "WhatsApp appointment and medicine reminders",
   "WhatsApp chat inbox for the clinic team",
 ] as const;
 
 export const FEATURES: Record<Feature, { label: string; description: string; comingSoon?: boolean }> = {
-  followUps: { label: "Follow-up management", description: "Follow-up list for reception, WhatsApp follow-up reminders with one-tap booking" },
   onlineConsult: { label: "Online consultations", description: "Audio, video or chat visits with meeting links" },
   doctorEscalation: { label: "Doctor answers on WhatsApp", description: "Patients' medical questions routed privately to their doctor" },
   reports: { label: "Reports and analytics", description: "Revenue, payments, appointments and no-show rate" },
@@ -64,10 +64,10 @@ export const PLANS: Plan[] = [
   {
     id: "PRO",
     name: "Pro",
-    tagline: "For growing clinics: follow-ups, online visits and reports.",
+    tagline: "For growing clinics: online visits, doctor answers and reports.",
     price: null,
     doctorLimit: 5,
-    features: ["followUps", "onlineConsult", "doctorEscalation", "reports", "feedback"],
+    features: ["onlineConsult", "doctorEscalation", "reports", "feedback"],
     recommended: true,
   },
   {
@@ -76,7 +76,7 @@ export const PLANS: Plan[] = [
     tagline: "Multi-doctor clinics that want full control and lab tests.",
     price: null,
     doctorLimit: null,
-    features: ["followUps", "onlineConsult", "doctorEscalation", "reports", "feedback", "auditLog", "notificationSettings", "labTests"],
+    features: ["onlineConsult", "doctorEscalation", "reports", "feedback", "auditLog", "notificationSettings", "labTests"],
   },
 ];
 
@@ -88,6 +88,26 @@ export function getPlan(id: PlanId): Plan {
 
 export function hasFeature(plan: PlanId, feature: Feature): boolean {
   return getPlan(plan).features.includes(feature) && !FEATURES[feature].comingSoon;
+}
+
+/**
+ * Extra features stay off until the clinic switches them on (Settings › Clinic profile), so small clinics
+ * get a simple app. A feature works only when the plan includes it AND the clinic has turned it on.
+ */
+export const FEATURE_KEYS = Object.keys(FEATURES) as Feature[];
+
+export function parseEnabledFeatures(value: string | null | undefined): Feature[] {
+  const keys = new Set(FEATURE_KEYS);
+  return (value ?? "").split(",").map((v) => v.trim()).filter((v): v is Feature => keys.has(v as Feature));
+}
+
+export function isFeatureOn(plan: PlanId, enabled: readonly Feature[], feature: Feature): boolean {
+  return hasFeature(plan, feature) && enabled.includes(feature);
+}
+
+/** For pages: the signed-in user's clinic. */
+export function featureOn(actor: { clinicPlan: PlanId; clinicFeatures: readonly Feature[] }, feature: Feature): boolean {
+  return isFeatureOn(actor.clinicPlan, actor.clinicFeatures, feature);
 }
 
 /** Lowest plan that includes a feature, for "Available in Pro" hints. */

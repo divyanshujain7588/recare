@@ -108,7 +108,7 @@ async function main() {
       pincode: "411038",
       gstin: "27ABCDE1234F1Z5",
       isDemo: true,
-      plan: "PRO_MAX", // demo shows every feature; switch plans in Settings › Plan
+      plan: "PRO_MAX", // every extra is available; they start switched off (simple app) and can be turned on in Settings › Clinic profile
     },
   });
   const cid = clinic.id;

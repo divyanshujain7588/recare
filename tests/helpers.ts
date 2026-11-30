@@ -2,6 +2,7 @@ import type { Role } from "@prisma/client";
 import { db } from "@/lib/db";
 import { hashPassword } from "@/lib/auth/password";
 import type { ActorContext } from "@/server/services/context";
+import { FEATURE_KEYS } from "@/lib/plans";
 
 let counter = 0;
 const uid = () => `${Date.now().toString(36)}${(counter++).toString(36)}`;
@@ -37,8 +38,10 @@ let cachedHash: string | undefined;
 /** A clinic with one admin, one receptionist and one doctor available every day 09:00–17:00 (15-min slots). */
 export async function makeClinic(code: string) {
   cachedHash ??= await hashPassword("Test@1234");
-  // Tests exercise every feature, so test clinics are on Pro Max unless a test changes it.
-  const clinic = await db.clinic.create({ data: { name: `Clinic ${code}`, code: `${code}${uid()}`.slice(0, 12), phone: "9800000000", plan: "PRO_MAX" } });
+  // Tests exercise every feature, so test clinics are on Pro Max with every extra switched on unless a test changes it.
+  const clinic = await db.clinic.create({
+    data: { name: `Clinic ${code}`, code: `${code}${uid()}`.slice(0, 12), phone: "9800000000", plan: "PRO_MAX", enabledFeatures: FEATURE_KEYS.join(",") },
+  });
 
   const mkUser = (role: Role, name: string) =>
     db.user.create({

@@ -14,7 +14,7 @@ import { AutoRefresh } from "@/components/shared/auto-refresh";
 import { SearchBox } from "@/components/doctor/search-box";
 import { ConversationStatusBadge } from "@/components/whatsapp/status";
 import { InboxChat } from "@/components/whatsapp/inbox-chat";
-import { hasFeature } from "@/lib/plans";
+import { featureOn } from "@/lib/plans";
 import { Card } from "@/components/ui/card";
 
 export const metadata: Metadata = { title: "WhatsApp inbox" };
@@ -139,7 +139,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/clinic/inb
               }}
               messages={selected.messages}
               doctors={doctors.map((d) => ({ id: d.id, name: d.user.name, specialization: d.specialization }))}
-              canEscalate={hasFeature(actor.clinicPlan, "doctorEscalation")}
+              canEscalate={featureOn(actor, "doctorEscalation")}
             />
           ) : (
             <EmptyState icon={MessageSquare} title="Select a conversation" className="m-auto" />

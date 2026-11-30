@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { ClinicProfileForm } from "@/components/settings/clinic-profile-form";
 import { StaffManager } from "@/components/settings/staff-manager";
 import { PlanSettings } from "@/components/plans/plan-settings";
+import { FeatureSwitches } from "@/components/settings/feature-switches";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -50,6 +51,17 @@ export default async function SettingsPage({ searchParams }: PageProps<"/clinic/
             </CardHeader>
             <CardContent>
               <ClinicProfileForm clinic={clinic} canEdit={isAdmin} />
+            </CardContent>
+          </Card>
+          <Card className="mt-4 max-w-3xl">
+            <CardHeader>
+              <CardTitle>Extra features</CardTitle>
+              <CardDescription>
+                ReCare starts simple: patients, appointments, billing, follow-ups and WhatsApp. Switch on extras only if your clinic needs them.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <FeatureSwitches plan={actor.clinicPlan} enabled={actor.clinicFeatures} canEdit={isAdmin} />
             </CardContent>
           </Card>
         </TabsContent>

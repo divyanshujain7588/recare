@@ -4,7 +4,8 @@ import { e2eDb, signedIn, simulatorAs, tap } from "./helpers";
 /**
  * The full office demo, in four "windows":
  * patient books on WhatsApp → reception sees it and checks in → doctor calls, consults and issues a prescription
- * → reception bills and records payment → patient receives prescription, bill, payment and thank-you messages
+ * → the bill is made automatically → reception collects it from the dashboard → patient receives prescription, bill,
+ * payment and thank-you messages
  * → admin runs reminders → patient receives the follow-up reminder.
  */
 test("WhatsApp booking to payment, follow-up reminder included", async ({ browser }) => {
@@ -16,7 +17,7 @@ test("WhatsApp booking to payment, follow-up reminder included", async ({ browse
   await tap(sim, /Dr\. Arjun Deshpande/);
   await tap(sim, /^Today ·/);
   await tap(sim, /^\d{1,2}:\d{2} (AM|PM)$/);
-  await tap(sim, "Visit the clinic");
+  // Online consultations are an extra (off by default), so the bot does not ask clinic-or-online.
   await tap(sim, "Confirm booking");
   await expect(sim.getByText(/✅ Booked! Your appointment with Dr\. Arjun Deshpande/)).toBeVisible();
 
@@ -57,10 +58,9 @@ test("WhatsApp booking to payment, follow-up reminder included", async ({ browse
   expect(pdf.status()).toBe(200);
   expect(pdf.headers()["content-type"]).toBe("application/pdf");
 
-  // 4. Reception bills the visit and records the payment.
-  await reception.goto("/clinic/billing");
-  await reception.getByRole("listitem").filter({ hasText: PATIENT }).getByRole("button", { name: "Bill" }).click();
-  await reception.getByRole("dialog").getByRole("button", { name: "Create invoice" }).click();
+  // 4. The bill was made when the doctor completed the visit: reception collects it straight from the dashboard.
+  await reception.goto("/clinic/dashboard");
+  await reception.getByRole("listitem").filter({ hasText: PATIENT }).getByRole("link", { name: /^Collect ₹/ }).click();
   await expect(reception).toHaveURL(/\/clinic\/billing\/.+/);
   await reception.getByRole("button", { name: "Record payment" }).click();
   await expect(reception.getByText("Invoice fully paid")).toBeVisible();

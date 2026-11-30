@@ -4,6 +4,8 @@ import { conflict, isUniqueViolation, notFound } from "@/lib/errors";
 import { clinicProfileSchema, staffCreateSchema, staffStatusSchema } from "@/lib/validation/schemas";
 import { assertCan, audit, type ActorContext } from "./context";
 import { assertDoctorSlot } from "./plan";
+import { z } from "zod";
+import { FEATURE_KEYS, hasFeature, type Feature } from "@/lib/plans";
 
 /** Default weekly schedule for a newly added doctor: Mon–Sat, 10:00–13:00 and 17:00–20:00. */
 export const DEFAULT_DOCTOR_WINDOWS = [
@@ -145,5 +147,21 @@ export async function setStaffActive(actor: ActorContext, raw: unknown) {
     if (!input.isActive) await tx.session.deleteMany({ where: { userId: user.id } });
     await audit(tx, actor, input.isActive ? "staff.activate" : "staff.deactivate", "User", user.id);
     return { id: user.id, isActive: input.isActive };
+  });
+}
+
+/**
+ * Extra features (Settings › Clinic profile). Off by default so small clinics get a simple app.
+ * Only features the clinic's plan includes can be switched on.
+ */
+export async function setEnabledFeatures(actor: ActorContext, raw: unknown) {
+  assertCan(actor, "settings.manage");
+  const requested = z.array(z.enum(FEATURE_KEYS as [Feature, ...Feature[]])).max(FEATURE_KEYS.length).parse(raw);
+  return db.$transaction(async (tx) => {
+    const clinic = await tx.clinic.findUniqueOrThrow({ where: { id: actor.clinicId }, select: { plan: true } });
+    const allowed = [...new Set(requested)].filter((f) => hasFeature(clinic.plan, f));
+    await tx.clinic.update({ where: { id: actor.clinicId }, data: { enabledFeatures: allowed.join(",") } });
+    await audit(tx, actor, "clinic.features", "Clinic", actor.clinicId, { enabled: allowed });
+    return { enabled: allowed };
   });
 }

@@ -192,6 +192,8 @@ model Clinic {
   invoiceSeq  Int     @default(0)
   isDemo      Boolean @default(false) // only demo clinics are reachable from the WhatsApp simulator
   plan        Plan    @default(BASIC)
+  /// Extra features the clinic has switched on (comma-separated keys from src/lib/plans.ts). Empty = simple app.
+  enabledFeatures String @default("")
 
   // Notification settings (Clinic Admin)
   notifyAppointments   Boolean  @default(true)

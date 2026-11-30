@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Pill } from "@/components/shared/status-badge";
 import { NotificationSettingsForm, ReminderControls } from "@/components/whatsapp/notification-controls";
 import { LockedFeature } from "@/components/plans/locked-feature";
-import { hasFeature } from "@/lib/plans";
+import { featureOn } from "@/lib/plans";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -49,10 +49,10 @@ export default async function NotificationsPage() {
             <CardDescription>Messages are only sent to patients who opted in. STOP always wins.</CardDescription>
           </CardHeader>
           <CardContent>
-            {hasFeature(actor.clinicPlan, "notificationSettings") ? (
+            {featureOn(actor, "notificationSettings") ? (
               <NotificationSettingsForm initial={clinic} />
             ) : (
-              <LockedFeature feature="notificationSettings" />
+              <LockedFeature feature="notificationSettings" plan={actor.clinicPlan} />
             )}
           </CardContent>
         </Card>

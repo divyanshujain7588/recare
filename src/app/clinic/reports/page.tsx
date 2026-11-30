@@ -12,7 +12,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { SearchBox } from "@/components/doctor/search-box";
 import { RevenueChart } from "@/components/dashboard/revenue-chart";
 import { LockedFeature } from "@/components/plans/locked-feature";
-import { hasFeature } from "@/lib/plans";
+import { featureOn } from "@/lib/plans";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -41,15 +41,15 @@ function Bars({ rows }: { rows: { label: string; value: number }[] }) {
 
 export default async function ReportsPage({ searchParams }: PageProps<"/clinic/reports">) {
   const actor = await requirePageAccess("reports.view");
-  if (!hasFeature(actor.clinicPlan, "reports")) {
+  if (!featureOn(actor, "reports")) {
     return (
       <>
         <PageHeader title="Reports" description="Revenue, payments, appointments and patient feedback." />
-        <LockedFeature feature="reports" />
+        <LockedFeature feature="reports" plan={actor.clinicPlan} />
       </>
     );
   }
-  const auditOn = hasFeature(actor.clinicPlan, "auditLog");
+  const auditOn = featureOn(actor, "auditLog");
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q : undefined;
   const [r, auditLog] = await Promise.all([
@@ -196,7 +196,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/clinic/r
 
       {!auditLog ? (
         <div id="audit" className="mt-6">
-          <LockedFeature feature="auditLog" />
+          <LockedFeature feature="auditLog" plan={actor.clinicPlan} />
         </div>
       ) : (
       <Card id="audit" className="mt-6 gap-0 py-0">
