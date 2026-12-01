@@ -61,3 +61,9 @@ test("typing a number already in use shows who has it", async ({ browser }) => {
   await page.getByLabel("Mobile").fill(existing.mobile);
   await expect(page.getByText(/This number is already used by/)).toContainText(existing.fullName);
 });
+
+test("the app's security headers let its own pages use the microphone", async ({ request }) => {
+  // The voice tests fake the mic, so check the real header too: "microphone=()" would block it without any prompt.
+  const res = await request.get("/login");
+  expect(res.headers()["permissions-policy"]).toContain("microphone=(self)");
+});
