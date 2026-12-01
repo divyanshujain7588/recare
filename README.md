@@ -55,10 +55,13 @@ Built for **small clinics**. Three things come first:
    recognition (Chrome / Edge, no paid API; Chrome sends the audio to Google's speech service), needs https or localhost, and the parser
    is plain keyword rules (`src/lib/voice-patient.ts`). After saving: **Check in now** or **Book** in one tap; a number already in use
    shows who has it (family members can share one).
-   **Smart voice (optional, Gemini):** when the keyword rules miss something (free-form Hinglish, ages or numbers said in words,
-   names in Hindi script), the server asks Gemini (`src/server/ai/gemini-patient.ts`, model `GEMINI_MODEL`, key `GEMINI_API_KEY` in `.env`)
-   to fill the fields. It never saves by itself. Off until a Clinic Admin switches on "Smart voice registration" in Extra features,
-   because what is spoken is sent to Google AI. The tap "Speak to register" first asks the browser for microphone permission.
+   **Smart voice (optional, Gemini):** the words are also recorded, and Gemini listens to the recording itself
+   (`src/server/ai/gemini-patient.ts`, model `GEMINI_VOICE_MODEL`, default `gemini-flash-lite-latest`, ~2 s), so Indian names,
+   Hinglish and numbers are understood even when the browser's text is wrong. It fills every register field and lists the fields it
+   **guessed**: those turn orange with "filled X (heard Y), please edit if wrong", and a guessed form is never saved automatically.
+   Works in browsers without speech-to-text too (Firefox, iPhone Safari) by recording only. Off until a Clinic Admin switches on
+   "Smart voice registration" in Extra features, because the recording is sent to Google AI. Tap "Speak to register" asks the browser
+   for microphone permission first. In end-to-end tests the app talks to a fake Gemini (`e2e/gemini-mock.ts`, `GEMINI_API_BASE`).
 2. **Bill made on the spot:** when the doctor completes the visit, the bill (doctor's fee) is created automatically and sent on WhatsApp.
    Reception only taps **Collect ₹…** on the dashboard or register.
 3. **Follow-up messages on WhatsApp:** a thank-you right after the visit, and a reminder **2 days before** the follow-up date.

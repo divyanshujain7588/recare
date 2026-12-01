@@ -5,6 +5,10 @@ const nextConfig: NextConfig = {
   // Cache Components (static shell prerendering) brings no benefit here and is left off.
   cacheComponents: false,
   poweredByHeader: false,
+  experimental: {
+    // Smart voice sends a short recording (base64) to a server action.
+    serverActions: { bodySizeLimit: "3mb" },
+  },
   turbopack: {
     rules: {
       "*.css": {

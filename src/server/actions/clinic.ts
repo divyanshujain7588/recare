@@ -14,7 +14,7 @@ import * as queue from "@/server/services/queue";
 import * as settings from "@/server/services/settings";
 import { toResult } from "./result";
 import { assertFeature } from "@/server/services/plan";
-import { understandWithGemini } from "@/server/ai/gemini-patient";
+import { understandVoice } from "@/server/ai/gemini-patient";
 
 // Every action: 1) authenticates and checks the permission, 2) validates input with zod
 // inside the service, 3) runs the service scoped to the actor's clinic, 4) revalidates views.
@@ -41,19 +41,29 @@ export async function updatePatientAction(patientId: unknown, input: unknown) {
   }, "Patient details updated");
 }
 
+const voiceInput = z
+  .object({
+    // Base64 recording from the browser (webm/opus is ~4 KB a second; 40 s cap on the client).
+    audio: z.string().max(2_500_000).regex(/^[A-Za-z0-9+/=]*$/).optional(),
+    mimeType: z.enum(["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"]).optional(),
+    transcript: z.string().trim().max(800).optional(),
+  })
+  .refine((v) => (v.audio && v.mimeType) || (v.transcript && v.transcript.length > 1), { error: "Nothing to understand" });
+
 /**
- * Voice registration fallback: Gemini reads a spoken sentence the keyword parser could not fully understand.
- * Only fills the form (nothing is saved here). Needs the "Smart voice" extra switched on and GEMINI_API_KEY set.
+ * Smart voice registration: Gemini listens to the recording (and the browser's text as a hint), fills the
+ * register fields and lists where it guessed. Only fills the form; nothing is saved here.
+ * Needs the "Smart voice" extra switched on and GEMINI_API_KEY set.
  */
-export async function understandSpeechAction(transcript: unknown) {
+export async function understandVoiceAction(input: unknown) {
   return toResult(async () => {
     const actor = await requireActor("patient.create");
     await assertFeature(actor.clinicId, "aiVoice");
-    const text = z.string().trim().min(2).max(500).parse(transcript);
-    const fields = await understandWithGemini(text);
+    const v = voiceInput.parse(input);
+    const result = await understandVoice({ audioBase64: v.audio, mimeType: v.mimeType, transcript: v.transcript });
     // Audit that patient details went to the AI service, without storing what was said.
-    await audit(db, actor, "ai.voiceRegister", "Patient", null, { ok: !!fields });
-    return fields;
+    await audit(db, actor, "ai.voiceRegister", "Patient", null, { ok: !!result, audio: !!v.audio, guesses: result?.assumptions.length ?? 0 });
+    return result;
   });
 }
 

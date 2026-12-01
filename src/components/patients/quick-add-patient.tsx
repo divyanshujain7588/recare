@@ -5,13 +5,13 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CalendarPlus, CheckCircle2, ListPlus, Loader2, Mic, MicOff, Plus, Users, X } from "lucide-react";
 import { toast } from "sonner";
-import { createPatientAction, searchPatientsAction, understandSpeechAction } from "@/server/actions/clinic";
+import { createPatientAction, searchPatientsAction, understandVoiceAction } from "@/server/actions/clinic";
 import { isSaveCommand, parseSpokenPatient, stripSaveCommand } from "@/lib/voice-patient";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { addDays, toDateKey } from "@/lib/time";
-import { useSpeech } from "./use-speech";
+import { useSpeech, type VoiceCapture } from "./use-speech";
 
 type Gender = "MALE" | "FEMALE" | "OTHER";
 type VisitType = "NEW" | "REPEAT";
@@ -26,18 +26,24 @@ type Values = {
   nextFollowUpDate: string;
 };
 const EMPTY: Values = { fullName: "", mobile: "", ageYears: "", gender: "", heightCm: "", weightKg: "", visitType: "NEW", nextFollowUpDate: "" };
+type Guess = { said: string; understood: string };
+type Guesses = Partial<Record<keyof Values, Guess>>;
+const FORM_KEYS = ["fullName", "mobile", "ageYears", "gender", "heightCm", "weightKg", "visitType", "nextFollowUpDate"] as const;
+const FIELD_LABEL: Record<keyof Values, string> = {
+  fullName: "Name",
+  mobile: "Mobile",
+  ageYears: "Age",
+  gender: "Gender",
+  heightCm: "Height (cm)",
+  weightKg: "Weight (kg)",
+  visitType: "Visit",
+  nextFollowUpDate: "Next follow-up",
+};
 const FOLLOW_UP_CHIPS = [
   { label: "+7 days", days: 7 },
   { label: "+15 days", days: 15 },
   { label: "+1 month", days: 30 },
 ];
-/** Words that show the speaker mentioned an optional field (so Gemini can help if the rules missed it). */
-const MENTIONS = {
-  heightCm: /height|hight|lambai|lambaai|kad\b|feet|foot|cm\b|कद|लंबाई|फीट/i,
-  weightKg: /weight|wait|vajan|wazan|wajan|vazan|kilo|kg\b|वजन|वज़न|किलो/i,
-  nextFollowUpDate: /follow|agli baar|agli bar|next visit|फॉलो|अगली बार/i,
-  visitType: /first|pehli|pahli|second|dobara|doosri|dusri|purana|repeat|revisit|पहली|दूसरी|दोबारा|पुराना/i,
-};
 const GENDER_LABEL = { MALE: "Male", FEMALE: "Female", OTHER: "Other" } as const;
 
 const LANGS = [
@@ -83,6 +89,8 @@ export function QuickAddPatient({
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const relistened = useRef(false);
   const [thinking, setThinking] = useState(false);
+  // Fields Gemini filled by guessing: highlighted until staff check or edit them.
+  const [guesses, setGuesses] = useState<Guesses>({});
   const startRef = useRef<(() => void) | null>(null);
   const current = useRef(v);
   useEffect(() => {
@@ -152,6 +160,7 @@ export function QuickAddPatient({
         setErrors({});
         setHeard(null);
         setVoiceNote(null);
+        setGuesses({});
         router.refresh();
       });
     },
@@ -160,11 +169,19 @@ export function QuickAddPatient({
 
   // What to do once the fields are as complete as we can get them.
   const settle = useCallback(
-    (next: Values, wantsSave: boolean) => {
+    (next: Values, wantsSave: boolean, guessed: Guesses = {}) => {
       const missing = missingOf(next);
       current.current = next;
       setV(next);
-      if (wantsSave && !missing.length) {
+      setGuesses(guessed);
+      if (Object.keys(guessed).length) {
+        // A guess is never saved by itself: staff check the orange fields first.
+        setVoiceNote(
+          missing.length
+            ? `Please check the orange fields. Still need: ${missing.join(", ")}.`
+            : "Please check the orange fields, edit if wrong, then tap Add patient.",
+        );
+      } else if (wantsSave && !missing.length) {
         setVoiceNote(null);
         save(next);
       } else if (missing.length) {
@@ -182,12 +199,12 @@ export function QuickAddPatient({
   );
 
   const onSpeech = useCallback(
-    async (text: string) => {
+    async ({ text, audio }: VoiceCapture) => {
       const wantsSave = isSaveCommand(text);
       const spoken = stripSaveCommand(text);
-      const parsed = parseSpokenPatient(spoken);
+      const parsed = spoken ? parseSpokenPatient(spoken) : {};
       const prev = current.current;
-      let next: Values = {
+      const fromRules: Values = {
         fullName: parsed.fullName ?? prev.fullName,
         mobile: parsed.mobile ?? prev.mobile,
         ageYears: parsed.ageYears !== undefined ? String(parsed.ageYears) : prev.ageYears,
@@ -197,54 +214,76 @@ export function QuickAddPatient({
         visitType: parsed.visitType ?? prev.visitType,
         nextFollowUpDate: parsed.followUpDate ?? prev.nextFollowUpDate,
       };
-      // Optional fields the speaker mentioned but the rules could not read.
-      const missedOptional =
-        (MENTIONS.heightCm.test(spoken) && parsed.heightCm === undefined) ||
-        (MENTIONS.weightKg.test(spoken) && parsed.weightKg === undefined) ||
-        (MENTIONS.nextFollowUpDate.test(spoken) && parsed.followUpDate === undefined) ||
-        (MENTIONS.visitType.test(spoken) && parsed.visitType === undefined);
-      setHeard(text);
+      setHeard(text || null);
       setAdded(null);
       setErrors({});
-      current.current = next;
-      setV(next);
 
-      // Smart voice (Gemini): only when the keyword rules missed something, or the name came out in Hindi script.
-      const needsAi = aiVoice && spoken.trim().length > 1 && (missingOf(next).length > 0 || missedOptional || /[ऀ-ॿ]/.test(next.fullName));
-      if (needsAi) {
-        setThinking(true);
-        setVoiceNote("Understanding…");
-        const res = await understandSpeechAction(spoken);
-        setThinking(false);
-        if (res.ok && res.data) {
-          const ai = res.data;
-          const latest = current.current;
-          next = {
-            fullName: ai.fullName && (!latest.fullName || /[ऀ-ॿ]/.test(latest.fullName)) ? ai.fullName : latest.fullName,
-            mobile: latest.mobile || ai.mobile || "",
-            ageYears: latest.ageYears || (ai.ageYears !== undefined ? String(ai.ageYears) : ""),
-            gender: latest.gender || ai.gender || "",
-            heightCm: latest.heightCm || (ai.heightCm !== undefined ? String(ai.heightCm) : ""),
-            weightKg: latest.weightKg || (ai.weightKg !== undefined ? String(ai.weightKg) : ""),
-            visitType: parsed.visitType ?? ai.visitType ?? latest.visitType,
-            nextFollowUpDate: latest.nextFollowUpDate || ai.followUpDate || "",
-          };
-        }
+      if (!aiVoice) {
+        current.current = fromRules;
+        setV(fromRules);
+        return settle(fromRules, wantsSave);
       }
-      settle(next, wantsSave);
+
+      // Smart voice: Gemini listens to the recording itself (the browser's text is only a hint).
+      if (text) {
+        current.current = fromRules;
+        setV(fromRules);
+      }
+      setThinking(true);
+      setVoiceNote("Understanding…");
+      const res = await understandVoiceAction({ audio: audio?.base64, mimeType: audio?.mimeType, transcript: text || undefined });
+      setThinking(false);
+      if (!res.ok || !res.data) {
+        // Gemini not reachable: keep what the keyword rules found and ask staff to check.
+        const guessed: Guesses = {};
+        if (text) for (const k of FORM_KEYS) if (fromRules[k] && fromRules[k] !== prev[k]) guessed[k] = { said: text, understood: String(fromRules[k]) };
+        if (!text) {
+          setVoiceNote(res.ok ? "Couldn't understand that. Please speak again or type." : res.error);
+          return;
+        }
+        return settle(fromRules, false, guessed);
+      }
+      const g = res.data;
+      const f = g.fields;
+      const latest = current.current;
+      const next: Values = {
+        fullName: f.fullName ?? latest.fullName,
+        mobile: f.mobile ?? latest.mobile,
+        ageYears: f.ageYears !== undefined ? String(f.ageYears) : latest.ageYears,
+        gender: f.gender ?? latest.gender,
+        heightCm: f.heightCm !== undefined ? String(f.heightCm) : latest.heightCm,
+        weightKg: f.weightKg !== undefined ? String(f.weightKg) : latest.weightKg,
+        visitType: f.visitType ?? latest.visitType,
+        nextFollowUpDate: f.followUpDate ?? latest.nextFollowUpDate,
+      };
+      const guessed: Guesses = {};
+      for (const a of g.assumptions) {
+        const key = a.field === "followUpDate" ? "nextFollowUpDate" : a.field;
+        guessed[key] = { said: a.said, understood: a.understood };
+      }
+      if (g.heard) setHeard(g.heard);
+      settle(next, wantsSave || g.saveRequested, guessed);
     },
     [aiVoice, settle],
   );
 
   const speech = useSpeech(onSpeech);
   useEffect(() => {
-    startRef.current = () => speech.start(lang);
-  }, [speech, lang]);
+    startRef.current = () => void speech.start(lang, aiVoice);
+  }, [speech, lang, aiVoice]);
+  const micAvailable = speech.support === "yes" || (speech.support === "record-only" && aiVoice);
 
   const set = (k: keyof Values, value: string) => {
     setV((s) => ({ ...s, [k]: value }));
     setErrors((e) => ({ ...e, [k]: "" }));
     setAdded(null);
+    // Editing a guessed field means staff have checked it.
+    setGuesses((g) => {
+      if (!g[k]) return g;
+      const rest = { ...g };
+      delete rest[k];
+      return rest;
+    });
   };
 
   const toggleMic = async () => {
@@ -253,7 +292,8 @@ export function QuickAddPatient({
     setVoiceNote(null);
     // First time: the browser shows its own "Allow microphone?" popup.
     if (speech.mic !== "granted" && !(await speech.requestMic())) return;
-    speech.start(lang);
+    setGuesses({});
+    void speech.start(lang, aiVoice);
   };
 
   const [copied, setCopied] = useState(false);
@@ -275,12 +315,16 @@ export function QuickAddPatient({
     }
   };
 
-  const field = (k: string) => cn(errors[k] && "border-destructive focus-visible:ring-destructive/30");
+  const field = (k: string) =>
+    cn(
+      guesses[k as keyof Values] && "border-amber-400 bg-amber-50 ring-2 ring-amber-200",
+      errors[k] && "border-destructive focus-visible:ring-destructive/30",
+    );
   const example = LANGS.find((l) => l.id === lang)!.example;
 
   return (
     <div className="space-y-3">
-      {speech.support === "yes" ? (
+      {micAvailable ? (
         <div className="flex flex-col gap-2 rounded-lg border border-dashed p-3 sm:flex-row sm:items-center">
           <Button
             type="button"
@@ -412,7 +456,11 @@ export function QuickAddPatient({
               key={g}
               type="button"
               variant={v.gender === g ? "default" : "outline"}
-              className={cn("w-10 flex-1 px-0 sm:flex-none", errors.gender && v.gender !== g && "border-destructive")}
+              className={cn(
+                "w-10 flex-1 px-0 sm:flex-none",
+                errors.gender && v.gender !== g && "border-destructive",
+                guesses.gender && v.gender === g && "ring-2 ring-amber-300 ring-offset-1",
+              )}
               aria-pressed={v.gender === g}
               aria-label={GENDER_LABEL[g]}
               onClick={() => set("gender", g)}
@@ -463,7 +511,7 @@ export function QuickAddPatient({
                 size="sm"
                 variant={v.visitType === id ? "default" : "outline"}
                 aria-pressed={v.visitType === id}
-                className="h-9 flex-1 sm:flex-none"
+                className={cn("h-9 flex-1 sm:flex-none", guesses.visitType && v.visitType === id && "ring-2 ring-amber-300 ring-offset-1")}
                 onClick={() => set("visitType", id)}
               >
                 {label}
@@ -497,6 +545,20 @@ export function QuickAddPatient({
           Add patient
         </Button>
       </form>
+
+      {Object.keys(guesses).length ? (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950" role="alert">
+          <p className="text-sm font-medium">Please check: Smart voice guessed these</p>
+          <ul className="mt-1 space-y-0.5">
+            {(Object.entries(guesses) as [keyof Values, Guess][]).map(([k, g]) => (
+              <li key={k}>
+                <strong>{FIELD_LABEL[k]}:</strong> filled “{g.understood}” (heard “{g.said}”)
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1">If this is not right, please edit it. The orange fields clear once you change them.</p>
+        </div>
+      ) : null}
 
       {sameMobile.length ? (
         <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">

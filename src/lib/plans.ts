@@ -35,7 +35,7 @@ export const CORE_FEATURES = [
 export const FEATURES: Record<Feature, { label: string; description: string; comingSoon?: boolean }> = {
   aiVoice: {
     label: "Smart voice registration (Gemini AI)",
-    description: "Gemini understands free-form Hindi / Hinglish when registering by voice. What is spoken (name, age, mobile) is sent to Google AI",
+    description: "Gemini listens to the recording and fills the register from any Hindi / Hinglish / English, and marks what it guessed. The recording and details are sent to Google AI",
   },
   onlineConsult: { label: "Online consultations", description: "Audio, video or chat visits with meeting links" },
   doctorEscalation: { label: "Doctor answers on WhatsApp", description: "Patients' medical questions routed privately to their doctor" },

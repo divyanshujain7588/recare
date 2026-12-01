@@ -72,3 +72,36 @@ test("the app's security headers let its own pages use the microphone", async ({
   const res = await request.get("/login");
   expect(res.headers()["permissions-policy"]).toContain("microphone=(self)");
 });
+
+test("Smart voice: Gemini fills the form, marks its guess, and waits for staff to check", async ({ browser }) => {
+  const db = e2eDb();
+  await db.clinic.updateMany({ data: { enabledFeatures: "aiVoice" } });
+  try {
+    const page = await signedIn(browser, "reception");
+    await page.addInitScript(fakeSpeech("Sunita ji aayi hain battis ki hongi number 98111 33344 dobara aayi hain save karo"));
+    await page.goto("/clinic/patients");
+    await page.getByRole("button", { name: "Speak to register" }).click();
+
+    // Filled from Gemini's answer (the fake Gemini in e2e/gemini-mock.ts).
+    await expect(page.getByLabel("Patient name")).toHaveValue("Sunita Verma");
+    await expect(page.getByLabel("Age in years")).toHaveValue("32");
+    await expect(page.getByLabel("Mobile")).toHaveValue("9811133344");
+    await expect(page.getByRole("button", { name: "Repeat visit" })).toHaveAttribute("aria-pressed", "true");
+
+    // The guess is shown, and "save karo" did NOT save it.
+    const check = page.getByRole("alert").filter({ hasText: "Smart voice guessed" });
+    await expect(check).toContainText("Gender");
+    await expect(check).toContainText("aayi hain");
+    await expect(page.getByRole("status").filter({ hasText: "added" })).toHaveCount(0);
+
+    // Staff confirm the gender: the warning clears, then they save.
+    await page.getByRole("button", { name: "Female" }).click();
+    await expect(check).toHaveCount(0);
+    await page.getByRole("button", { name: "Add patient" }).first().click();
+    await expect(page.getByRole("status").filter({ hasText: "Sunita Verma added" })).toBeVisible();
+    expect(await db.patient.findFirst({ where: { mobile: "9811133344" }, select: { visitType: true } })).toMatchObject({ visitType: "REPEAT" });
+  } finally {
+    await db.clinic.updateMany({ data: { enabledFeatures: "" } });
+    await db.$disconnect();
+  }
+});

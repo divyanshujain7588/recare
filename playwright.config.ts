@@ -34,6 +34,9 @@ export default defineConfig({
       SHOW_DEMO_LOGINS: "true",
       WHATSAPP_PROVIDER: "mock",
       AUTH_SECRET: "e2e-only-secret",
+      // Smart voice talks to the fake Gemini in e2e/gemini-mock.ts, never to Google.
+      GEMINI_API_KEY: "e2e-fake-key",
+      GEMINI_API_BASE: "http://127.0.0.1:3299",
     },
   },
 });

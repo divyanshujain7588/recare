@@ -2,6 +2,7 @@ import { execSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { PrismaClient } from "@prisma/client";
+import { startGeminiMock } from "./gemini-mock";
 
 const env = { ...process.env, DATABASE_URL: "file:./e2e.db" };
 
@@ -10,6 +11,8 @@ const env = { ...process.env, DATABASE_URL: "file:./e2e.db" };
  * Dr. Arjun is made available all day today with an empty schedule.
  */
 export default async function globalSetup() {
+  // A fake Gemini for the Smart voice test (the app is pointed at it with GEMINI_API_BASE).
+  const gemini = await startGeminiMock();
   for (const suffix of ["", "-journal"]) rmSync(path.resolve(__dirname, "../prisma/e2e.db" + suffix), { force: true });
   execSync("npx prisma db push --skip-generate", { stdio: "pipe", env });
   execSync("npx tsx prisma/seed.ts", { stdio: "pipe", env });
@@ -30,4 +33,5 @@ export default async function globalSetup() {
   } finally {
     await db.$disconnect();
   }
+  return () => new Promise<void>((resolve) => gemini.close(() => resolve()));
 }

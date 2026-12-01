@@ -144,3 +144,40 @@ describe("Gemini answer filter", () => {
     expect(sanitizeAiPatient("not json")).toEqual({});
   });
 });
+
+describe("Gemini voice answer", () => {
+  it("keeps guesses only for fields it filled, maps field names, and reads save", async () => {
+    const { sanitizeVoiceResult } = await import("@/server/ai/gemini-patient");
+    const r = sanitizeVoiceResult(
+      {
+        heard: "Sunita ji aayi hain, battis ki hongi, number 98111 22233, save karo",
+        fullName: "Sunita",
+        age: "32",
+        gender: "FEMALE",
+        mobile: "9811122233",
+        saveRequested: true,
+        assumptions: [
+          { field: "gender", said: "aayi hain", understood: "FEMALE" },
+          { field: "age", said: "battis ki hongi", understood: "32" },
+          { field: "heightCm", said: "?", understood: "160" }, // not filled: dropped
+          { field: "nonsense", said: "x", understood: "y" }, // unknown: dropped
+          { field: "gender", said: "dup", understood: "FEMALE" }, // duplicate: dropped
+        ],
+      },
+      "2026-12-01",
+    );
+    expect(r.fields).toEqual({ fullName: "Sunita", ageYears: 32, gender: "FEMALE", mobile: "9811122233" });
+    expect(r.assumptions).toEqual([
+      { field: "gender", said: "aayi hain", understood: "FEMALE" },
+      { field: "ageYears", said: "battis ki hongi", understood: "32" },
+    ]);
+    expect(r.saveRequested).toBe(true);
+    expect(r.heard).toContain("Sunita");
+  });
+
+  it("survives a broken answer", async () => {
+    const { sanitizeVoiceResult } = await import("@/server/ai/gemini-patient");
+    expect(sanitizeVoiceResult(null)).toEqual({ fields: {}, heard: "", assumptions: [], saveRequested: false });
+    expect(sanitizeVoiceResult({ assumptions: "bad" }).assumptions).toEqual([]);
+  });
+});
