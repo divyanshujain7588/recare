@@ -82,9 +82,19 @@ export function useSpeech(onFinal: (text: string) => void) {
       setMic("granted");
       setError(null);
       return true;
-    } catch {
-      setMic("denied");
-      setError(ERRORS["not-allowed"]!);
+    } catch (err) {
+      // Say exactly why, so staff (and support) know what to fix.
+      const name = err instanceof DOMException ? err.name : "Error";
+      const message: Record<string, string> = {
+        NotAllowedError:
+          "The browser did not allow the mic. Click the lock or mic icon in the address bar, set Microphone to Allow, then tap Speak again. (If no popup appeared, the browser may have hidden it as a small mic icon at the right of the address bar.)",
+        NotFoundError: "No microphone found. Connect a mic or headset, then try again.",
+        NotReadableError: "The mic is busy in another app (Zoom, Meet, Teams, WhatsApp call). Close it and try again.",
+        AbortError: "The mic could not start. Try again.",
+        SecurityError: "The mic needs a secure (https) page.",
+      };
+      if (name === "NotAllowedError" || name === "SecurityError") setMic("denied");
+      setError(`${message[name] ?? "The mic could not start. Try again."} [${name}]`);
       return false;
     }
   }, []);

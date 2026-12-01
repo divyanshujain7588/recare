@@ -283,7 +283,7 @@ export function QuickAddPatient({
         </div>
       ) : null}
 
-      {speech.support === "yes" && speech.mic === "denied" ? (
+      {speech.support === "yes" && speech.mic === "denied" && !speech.error ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
           <p className="font-medium">Microphone is blocked for this site</p>
           <ol className="mt-1 list-decimal space-y-0.5 pl-4">
