@@ -1,0 +1,22 @@
+# Files never uploaded to Cloud Build (`gcloud run deploy --source .`).
+.gcloudignore
+.git
+.gitignore
+# Secrets and local data
+.env
+.env.*
+!.env.example
+prisma/*.db
+prisma/*.db-journal
+# Build output and tooling
+node_modules/
+.next/
+hosting/
+.firebase/
+test-results/
+playwright-report/
+coverage/
+# Not needed in the app image
+site/
+e2e/
+tests/
