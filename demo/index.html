@@ -51,6 +51,7 @@
 <div id="rc-toasts" aria-live="polite"></div>
 
 <script src="assets/icons.js"></script>
+<script src="assets/voice.js"></script>
 <script src="../plans.js"></script>
 <script>
 (function () {
@@ -64,7 +65,9 @@
   var VARIANT = {
     "default": "bg-primary text-primary-foreground hover:bg-primary/80",
     outline: "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
-    ghost: "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50"
+    ghost: "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
+    secondary: "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
+    destructive: "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40"
   };
   var SIZE = {
     "default": "h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
@@ -164,11 +167,11 @@
       : '<span class="inline-flex h-7 min-w-10 items-center justify-center rounded-md bg-muted px-1.5 font-mono text-sm font-semibold tabular-nums">' + pad(n) + "</span>";
   }
   function pageHeader(title, desc, actions) {
-    return '<div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div class="min-w-0"><h1 class="text-xl font-semibold tracking-tight md:text-2xl">' + title + "</h1>" +
-      (desc ? '<p class="mt-1 text-sm text-muted-foreground">' + desc + "</p>" : "") + "</div>" + (actions ? '<div class="flex flex-wrap items-center gap-2">' + actions + "</div>" : "") + "</div>";
+    return '<div class="mb-4 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-end sm:justify-between"><div class="min-w-0"><h1 class="text-xl font-semibold tracking-tight md:text-2xl">' + title + "</h1>" +
+      (desc ? '<p class="mt-1 text-sm text-muted-foreground">' + desc + "</p>" : "") + "</div>" + (actions ? '<div class="flex flex-wrap items-center gap-2 max-sm:[&>*]:flex-1">' + actions + "</div>" : "") + "</div>";
   }
   function stat(labelText, value, sub, icon) {
-    return card('<div class="flex items-start justify-between gap-2"><p class="text-sm text-muted-foreground">' + labelText + "</p>" + ic(icon, "size-4 text-muted-foreground") + '</div><p class="mt-2 text-2xl font-semibold tracking-tight tabular-nums">' + value + '</p><p class="mt-1 text-xs text-muted-foreground">' + sub + "</p>", "gap-0 px-4 py-4");
+    return card('<div class="flex items-start justify-between gap-2"><p class="text-xs text-muted-foreground sm:text-sm">' + labelText + "</p>" + ic(icon, "size-4 shrink-0 text-muted-foreground") + '</div><p class="mt-1 text-xl font-semibold tracking-tight tabular-nums sm:mt-2 sm:text-2xl">' + value + '</p><p class="mt-0.5 truncate text-xs text-muted-foreground sm:mt-1">' + sub + "</p>", "h-full gap-0 px-3 py-3 sm:px-4 sm:py-4");
   }
   function empty(icon, title, desc, action) {
     return '<div class="flex flex-col items-center justify-center px-6 py-12 text-center"><span class="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">' + ic(icon, "size-5") + '</span><p class="mt-3 text-sm font-medium">' + title + "</p>" +
@@ -205,7 +208,7 @@
   // =====================================================================
   // State (fictional demo data, kept in this browser only)
   // =====================================================================
-  var KEY = "recare-demo-v3";
+  var KEY = "recare-demo-v4";
   var CLINIC = "Sanjeevani Family Clinic";
   var CODE = "SFC";
   var EMERGENCY = "This is not an emergency service. In an emergency, call 112 or go to the nearest hospital immediately.";
@@ -224,7 +227,7 @@
   function seed() {
     var t = today();
     S = {
-      v: 3, day: t, plan: "PRO_MAX", features: [], seq: { appt: 100, inv: 148, rx: 300, msg: 1, pat: 12, tok: {} },
+      v: 4, day: t, plan: "PRO_MAX", features: [], seq: { appt: 100, inv: 148, rx: 300, msg: 1, pat: 12, tok: {} },
       doctors: [
         { id: "d1", name: "Dr. Arjun Deshpande", spec: "General Physician", fee: 500 },
         { id: "d2", name: "Dr. Kavya Iyer", spec: "Pediatrician", fee: 600 },
@@ -290,7 +293,7 @@
     return S;
   }
   function load() {
-    try { var raw = localStorage.getItem(KEY); if (raw) { var s = JSON.parse(raw); if (s && s.v === 3 && s.day === today()) { S = s; return; } } } catch (e) { /* storage blocked */ }
+    try { var raw = localStorage.getItem(KEY); if (raw) { var s = JSON.parse(raw); if (s && s.v === 4 && s.day === today()) { S = s; return; } } } catch (e) { /* storage blocked */ }
     seed(); save();
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* in-memory only */ } }
@@ -348,7 +351,10 @@
   }
   // Patient register helpers.
   function lastVisit(pid) { return S.appts.filter(function (a) { return a.pid === pid && a.status === "COMPLETED"; }).sort(function (x, y) { return y.date.localeCompare(x.date); })[0]; }
-  function nextFollowUp(pid) { return S.rx.filter(function (x) { return x.pid === pid && x.followUp && x.followUp >= today(); }).map(function (x) { return x.followUp; }).sort()[0] || null; }
+  function nextFollowUp(pid) {
+    var desk = P(pid) && P(pid).fu && P(pid).fu >= today() ? [P(pid).fu] : [];
+    return S.rx.filter(function (x) { return x.pid === pid && x.followUp && x.followUp >= today(); }).map(function (x) { return x.followUp; }).concat(desk).sort()[0] || null;
+  }
   function dueBills(pid) { return S.invoices.filter(function (i) { return i.pid === pid && i.paid < i.total; }).sort(function (x, y) { return y.at - x.at; }); }
   function bookedMsg(a) {
     var p = P(a.pid);
@@ -459,7 +465,9 @@
   // Router and shell
   // =====================================================================
   var app = document.getElementById("app"), layer = document.getElementById("layer");
-  var ui = { collapsed: false, mobileNav: false, menu: false, simPid: "p1", simQ: "", book: null, apptDate: null, apptDoc: "", apptStatus: "", queueDoc: "", inboxTab: "open", inboxQ: "", billQ: "", billStatus: "", patQ: "", settingsTab: "profile", planSel: null, payMethod: "Cash", rowMenu: null, qa: { name: "", mobile: "", age: "", gender: "" }, qaErr: {} };
+  var ui = { collapsed: false, mobileNav: false, menu: false, plus: false, simPid: "p1", simQ: "", book: null, apptDate: null, apptDoc: "", apptStatus: "", queueDoc: "", inboxTab: "open", inboxQ: "", billQ: "", billStatus: "", patQ: "", settingsTab: "profile", planSel: null, payMethod: "Cash", rowMenu: null, qa: emptyQa(), qaErr: {}, qaAdded: null, voice: { lang: "en-IN", listening: false, interim: "", heard: "", note: "", error: "" } };
+  function emptyQa() { return { name: "", mobile: "", age: "", gender: "", heightCm: "", weightKg: "", visit: "NEW", fu: "" }; }
+  try { var savedLang = localStorage.getItem("recare.voiceLang"); if (savedLang === "hi-IN" || savedLang === "en-IN") ui.voice.lang = savedLang; } catch (e) { /* ignore */ }
   try { ui.collapsed = localStorage.getItem("recare.sidebar.collapsed") === "1"; } catch (e) { /* ignore */ }
 
   function route() {
@@ -508,10 +516,44 @@
       '<div class="ml-auto"><button type="button" data-act="user-menu" aria-haspopup="menu" aria-expanded="' + (ui.menu ? "true" : "false") + '" data-slot="button" data-variant="ghost" data-size="default" class="' + bcls("ghost", "default", "h-9 gap-2 px-1.5").replace(" h-8 gap-1.5 px-2.5", "") + '">' +
       '<span class="flex size-7 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">' + initials(u.name) + "</span>" +
       '<span class="hidden text-left sm:block"><span class="block text-sm leading-tight font-medium">' + esc(u.name) + '</span><span class="block text-xs leading-tight text-muted-foreground">' + u.roleLabel + "</span></span></button></div></header>";
-    return '<div class="flex min-h-screen">' + aside + '<div class="flex min-w-0 flex-1 flex-col">' + header + '<main class="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 md:px-6 lg:px-8">' + content + "</main></div></div>" + overlays(u, path);
+    return '<div class="flex min-h-screen">' + aside + '<div class="flex min-w-0 flex-1 flex-col">' + header + '<main class="mx-auto w-full max-w-[1400px] flex-1 px-4 py-5 md:px-6 md:py-6 lg:px-8 pb-28 md:pb-6">' + content + "</main></div></div>" + tabBar(u, path) + overlays(u, path);
+  }
+  // Phone bottom bar, same as the app's MobileTabBar: the places used all day, plus a round "+" for new things.
+  var TABS = {
+    clinic: [["/clinic/dashboard", "Home", "house"], ["/clinic/patients", "Patients", "users"], ["/clinic/queue", "Queue", "list-ordered"], ["/clinic/billing", "Billing", "receipt"]],
+    doctor: [["/doctor/dashboard", "Home", "house"], ["/doctor/queue", "Queue", "list-ordered"], ["/doctor/patients", "Patients", "clipboard-list"], ["/doctor/prescriptions", "Rx", "pill"]]
+  };
+  var QUICK = [
+    ["#/clinic/patients?add=1", "Add patient", "Name, mobile, age: one line", "user-plus"],
+    ["#/clinic/appointments?new=1", "Book appointment", "Pick doctor, date and time", "calendar-plus"],
+    ["#/clinic/queue?walkin=1", "Walk-in check-in", "Patient is here without a booking", "list-plus"]
+  ];
+  function tabBar(u, path) {
+    var doctor = u.role === "doctor", tabs = TABS[doctor ? "doctor" : "clinic"], plus = !doctor;
+    var tab = function (t) {
+      var active = path === t[0] || path.indexOf(t[0] + "/") === 0;
+      return '<a' + (active ? ' aria-current="page"' : "") + ' class="flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium transition-colors ' + (active ? "text-primary" : "text-muted-foreground") + '" href="#' + t[0] + '">' +
+        ic(t[2], "size-5" + (active ? " stroke-[2.25]" : "")) + '<span class="max-w-full truncate">' + t[1] + "</span></a>";
+    };
+    var half = Math.ceil(tabs.length / 2);
+    return '<nav aria-label="Quick navigation" class="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur supports-[backdrop-filter]:bg-card/85 md:hidden">' +
+      '<div class="mx-auto grid max-w-md items-end" style="grid-template-columns: repeat(' + (tabs.length + (plus ? 1 : 0)) + ', minmax(0px, 1fr));">' +
+      (plus ? tabs.slice(0, half).map(tab).join("") +
+        '<div class="flex justify-center"><button type="button" aria-label="New" data-act="plus" class="-mt-5 mb-1.5 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-card transition-transform active:scale-95">' + ic("plus", "size-6") + "</button></div>" +
+        tabs.slice(half).map(tab).join("") : tabs.map(tab).join("")) + "</div></nav>";
   }
   function overlays(u, path) {
     var html = "";
+    if (ui.plus) {
+      html += '<div data-state="open" data-slot="sheet-overlay" class="fixed inset-0 z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs" data-act="close-plus"></div>' +
+        '<div role="dialog" aria-label="New" data-state="open" data-slot="sheet-content" data-side="bottom" class="fixed z-50 flex flex-col gap-4 bg-popover bg-clip-padding text-sm text-popover-foreground shadow-lg transition duration-200 ease-in-out data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t rounded-t-2xl px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">' +
+        '<h2 data-slot="sheet-title" class="font-heading font-medium text-foreground px-1 pt-3 text-base">New</h2><div class="grid gap-2 pt-2">' +
+        QUICK.map(function (q) {
+          return '<a class="flex items-center gap-3 rounded-xl border p-3 transition-colors hover:bg-accent active:bg-accent" href="' + q[0] + '"><span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-primary">' + ic(q[3], "size-5") +
+            '</span><span class="min-w-0"><span class="block text-sm font-medium">' + q[1] + '</span><span class="block text-xs text-muted-foreground">' + q[2] + "</span></span></a>";
+        }).join("") + "</div>" +
+        btn({ v: "ghost", s: "icon-sm", icon: "x", act: "close-plus", extra: "absolute top-3 right-3", attrs: ' aria-label="Close"' }) + "</div>";
+    }
     if (ui.mobileNav) {
       html += '<div data-state="open" data-slot="sheet-overlay" class="fixed inset-0 z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs" data-act="close-nav"></div>' +
         '<div role="dialog" aria-label="Navigation" data-state="open" data-slot="sheet-content" data-side="left" class="fixed z-50 flex flex-col gap-4 bg-popover bg-clip-padding text-sm text-popover-foreground shadow-lg transition duration-200 ease-in-out data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=left]:sm:max-w-sm w-72 p-0">' +
@@ -588,58 +630,196 @@
     var waiting = list.filter(function (a) { return a.status === "WAITING"; }).length, done = list.filter(function (a) { return a.status === "COMPLETED"; }).length;
     var unpaid = S.invoices.filter(function (i) { return i.paid < i.total; });
     var fu = followUps().filter(function (f) { return !f.booked && f.rx.followUp >= t && f.rx.followUp <= addDays(t, 7); }).length;
-    var rowBtn = function (o) { o.s = "sm"; o.extra = (o.extra ? o.extra + " " : "") + "flex-1 sm:flex-none"; return btn(o); };
+    // Same as the app's TodayList: time | name, doctor · token (+ status under it on phones) | status (sm+) | next step.
     var rows = list.map(function (a) {
       var p = P(a.pid), inv = a.invId ? INV(a.invId) : null, act = "";
-      if (a.status === "BOOKED") act += rowBtn({ v: "outline", label: "Check in", act: "checkin", attrs: ' data-id="' + a.id + '"' });
-      if (inv && inv.total - inv.paid > 0) act += rowBtn({ label: "Collect " + rs(inv.total - inv.paid), href: "#/clinic/billing/" + inv.id });
-      else if (a.status === "COMPLETED" && !inv) act += rowBtn({ v: "outline", label: "Make bill", href: "#/clinic/billing" });
-      else if (inv) act += btn({ v: "ghost", s: "sm", label: "Paid", href: "#/clinic/billing/" + inv.id, extra: "flex-1 text-green-700 sm:flex-none" });
-      return '<li class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3"><span class="w-[4.75rem] shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums">' + fmtTime(a.time) + '</span><div class="min-w-0 flex-1"><a class="block truncate font-medium hover:text-primary hover:underline" href="#/clinic/patients">' + esc(p.name) + '</a><span class="block truncate text-xs text-muted-foreground">' + D(a.did).name + (a.kind === "ONLINE" ? " · Online" : "") + (a.token ? " · Token " + a.token : "") + "</span></div>" +
-        apptPill(a) + '<div class="flex w-full justify-end gap-2 sm:w-auto">' + act + "</div></li>";
+      if (a.status === "BOOKED") act += btn({ v: "outline", s: "sm", label: "Check in", act: "checkin", attrs: ' data-id="' + a.id + '"' });
+      if (inv && inv.total - inv.paid > 0) act += btn({ s: "sm", label: "Collect " + rs(inv.total - inv.paid), href: "#/clinic/billing/" + inv.id });
+      else if (a.status === "COMPLETED" && !inv) act += btn({ v: "outline", s: "sm", label: "Make bill", href: "#/clinic/billing" });
+      else if (inv) act += '<a class="px-2 text-xs font-medium text-green-700 hover:underline" href="#/clinic/billing/' + inv.id + '">Paid</a>';
+      return '<li class="flex items-center gap-3 px-4 py-3"><span class="w-[4.25rem] shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums sm:w-[4.75rem]">' + fmtTime(a.time) + '</span><div class="min-w-0 flex-1"><a class="block truncate font-medium hover:text-primary hover:underline" href="#/clinic/patients">' + esc(p.name) + '</a><span class="block truncate text-xs text-muted-foreground">' + D(a.did).name + (a.kind === "ONLINE" ? " · Online" : "") + (a.token ? " · Token " + a.token : "") + "</span>" +
+        '<span class="mt-1 block sm:hidden">' + apptPill(a) + "</span></div>" +
+        '<span class="hidden sm:block">' + apptPill(a) + '</span><div class="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center">' + act + "</div></li>";
     });
-    return pageHeader("Good day, " + first(u.name), fmtDay(t), btn({ icon: "user-plus", label: "Register patient", href: "#/clinic/patients?new=1" }) + btn({ v: "outline", icon: "calendar-check", label: "Book appointment", href: "#/clinic/appointments?new=1" })) +
+    // On phones these two live behind the "+" in the bottom bar.
+    return pageHeader("Good day, " + first(u.name), fmtDay(t), btn({ icon: "user-plus", label: "Register patient", href: "#/clinic/patients?new=1", extra: "max-md:hidden" }) + btn({ v: "outline", icon: "calendar-check", label: "Book appointment", href: "#/clinic/appointments?new=1", extra: "max-md:hidden" })) +
       '<div class="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">' +
       stat("Today's patients", list.length, done + " seen", "calendar-days") +
       stat("Waiting now", waiting, "Checked in, not yet seen", "clock") +
       stat("Bills to collect", rs(unpaid.reduce(function (s, i) { return s + i.total - i.paid; }, 0)), unpaid.length + " bill" + (unpaid.length === 1 ? "" : "s"), "indian-rupee") +
-      '<a class="rounded-xl transition-colors hover:bg-accent/40" href="#/clinic/follow-ups">' + stat("Follow-ups this week", fu, "Reminder goes on WhatsApp", "calendar-check-2") + "</a></div>" +
+      '<a class="rounded-xl transition-colors hover:bg-accent/40" href="#/clinic/follow-ups">' + stat("Follow-ups", fu, "Next 7 days", "calendar-check-2") + "</a></div>" +
       card(cardHeader("Today", "All doctors, in time order", "border-b py-4", btn({ v: "outline", s: "sm", label: "All appointments", href: "#/clinic/appointments" })) +
         cardContent(list.length ? '<ul class="divide-y">' + rows.join("") + "</ul>" : empty("calendar-days", "No patients today yet", "Book an appointment, or register a walk-in patient.", btn({ s: "sm", label: "Book appointment", href: "#/clinic/appointments?new=1" })), "px-0"), "mt-6 gap-0 py-0");
   }
 
   // Patient register, as in the app: one-line quick add, register-style table on laptop and cards on phone.
+  // ── Voice registration: the browser's speech-to-text + the app's own keyword rules (assets/voice.js).
+  // Smart voice (Gemini listening to the recording) needs the ReCare server, so it is not in this demo.
+  var VOICE = { done: true };
+  var VOICE_EXAMPLES = {
+    "en-IN": "“Ramesh Kumar, 45 years, male, mobile 98765 43210, weight 68 kilo, first time, follow up 7 din baad, save”",
+    "hi-IN": "“नाम रमेश कुमार, उम्र 45 साल, पुरुष, मोबाइल 98765 43210, वजन 68 किलो, पहली बार, सेव करो”"
+  };
+  function srCtor() { return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
+  function voiceSupport() { return !window.isSecureContext ? "no-https" : srCtor() && window.ReCareVoice ? "yes" : "no-browser"; }
+  function voiceWait() { clearTimeout(VOICE.silence); VOICE.silence = setTimeout(voiceFinish, VOICE.heard || VOICE.pending ? 5000 : 8000); }
+  function voiceFinish() {
+    if (VOICE.done) return;
+    VOICE.done = true; clearTimeout(VOICE.silence); clearTimeout(VOICE.limit);
+    try { if (VOICE.rec) VOICE.rec.stop(); else voiceEnd(); } catch (e) { voiceEnd(); }
+  }
+  function voiceEnd() {
+    if (VOICE.ended) return;
+    VOICE.ended = true; ui.voice.listening = false; ui.voice.interim = "";
+    var text = ((VOICE.heard || "") + " " + (VOICE.pending || "")).trim();
+    if (text) onVoiceText(text); else render();
+  }
+  function voiceSession() {
+    var C = srCtor(), r = new C();
+    r.lang = ui.voice.lang; r.interimResults = true; r.continuous = true; r.maxAlternatives = 1;
+    r.onresult = function (e) {
+      var partial = "";
+      for (var i = e.resultIndex; i < e.results.length; i++) { var res = e.results[i]; if (res.isFinal) VOICE.heard = (VOICE.heard + " " + res[0].transcript).trim(); else partial += res[0].transcript; }
+      VOICE.pending = partial; ui.voice.interim = (VOICE.heard + " " + partial).trim();
+      var el = document.querySelector("[data-voice-interim]"); if (el) el.textContent = ui.voice.interim + "…";
+      if (ReCareVoice.isSaveCommand(VOICE.heard)) voiceFinish(); else voiceWait();
+    };
+    r.onerror = function (e) {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") { VOICE.fatal = true; ui.voice.error = "The browser did not allow the mic. Click the lock icon at the left of the address bar, set Microphone to Allow, then tap Speak again."; }
+      else if (e.error === "network") ui.voice.error = "Voice needs an internet connection.";
+      else if (e.error === "no-speech" && !VOICE.heard && !VOICE.pending) ui.voice.error = "Didn't hear anything. Tap the mic and speak again.";
+    };
+    r.onend = function () {
+      // Chrome sometimes stops mid-sentence: listen again and keep what was heard.
+      if (!VOICE.done && !VOICE.fatal && VOICE.restarts < 5) {
+        VOICE.restarts++;
+        if (VOICE.pending) { VOICE.heard = (VOICE.heard + " " + VOICE.pending).trim(); VOICE.pending = ""; }
+        try { voiceSession(); return; } catch (x) { /* finish below */ }
+      }
+      VOICE.done = true; clearTimeout(VOICE.silence); clearTimeout(VOICE.limit); voiceEnd();
+    };
+    VOICE.rec = r; r.start();
+  }
+  function voiceStart(again) {
+    if (voiceSupport() !== "yes") return;
+    VOICE = { done: false, ended: false, fatal: false, heard: "", pending: "", restarts: 0, relisten: again ? true : false };
+    ui.voice.listening = true; ui.voice.interim = ""; ui.voice.error = ""; if (!again) { ui.voice.note = ""; ui.voice.heard = ""; } ui.qaAdded = null;
+    VOICE.limit = setTimeout(voiceFinish, 40000); voiceWait();
+    try { voiceSession(); } catch (e) { VOICE.done = true; ui.voice.listening = false; ui.voice.error = "The mic could not start. Try again."; }
+    render();
+  }
+  function onVoiceText(text) {
+    var V = window.ReCareVoice, qa = ui.qa, wantsSave = V.isSaveCommand(text), f = V.parseSpokenPatient(V.stripSaveCommand(text), today());
+    if (f.fullName) qa.name = f.fullName;
+    if (f.mobile) qa.mobile = f.mobile;
+    if (f.ageYears !== undefined) qa.age = String(f.ageYears);
+    if (f.gender) qa.gender = f.gender === "MALE" ? "Male" : f.gender === "FEMALE" ? "Female" : "Other";
+    if (f.heightCm !== undefined) qa.heightCm = String(f.heightCm);
+    if (f.weightKg !== undefined) qa.weightKg = String(f.weightKg);
+    if (f.visitType) qa.visit = f.visitType;
+    if (f.followUpDate) qa.fu = f.followUpDate;
+    ui.qaErr = {}; ui.voice.heard = text;
+    var missing = [!qa.name.trim() && "name", !qa.mobile.trim() && "mobile", !qa.age && "age", !qa.gender && "gender"].filter(Boolean);
+    if (wantsSave && !missing.length) { ui.voice.note = ""; return quickAddSave(); }
+    if (missing.length) ui.voice.note = "Still need: " + missing.join(", ") + ". Tap the mic and say " + (missing.length === 1 ? "it" : "them") + ".";
+    else {
+      ui.voice.note = "All filled. Check, then say “save” or tap Add patient.";
+      if (!VOICE.relisten) setTimeout(function () { voiceStart(true); }, 300); // hands-free: listen once more for "save"
+    }
+    render();
+  }
+  function voicePanel() {
+    var V = ui.voice, sup = voiceSupport(), out = "";
+    if (sup === "yes") {
+      out += '<div class="flex flex-col gap-2 rounded-lg border border-dashed p-3 sm:flex-row sm:items-center">' +
+        btn({ v: V.listening ? "destructive" : "secondary", icon: V.listening ? "mic-off" : "mic", label: V.listening ? "Listening… tap to stop" : "Speak to register", act: "voice", extra: "h-11 gap-2 sm:h-9" + (V.listening ? " animate-pulse" : ""), attrs: ' aria-pressed="' + V.listening + '"' }) +
+        '<div class="flex items-center gap-1 self-start sm:self-auto" role="group" aria-label="Voice language">' +
+        [["en-IN", "English"], ["hi-IN", "हिंदी"]].map(function (l) { return btn({ v: V.lang === l[0] ? "default" : "ghost", s: "sm", label: l[1], act: "voice-lang", attrs: ' data-id="' + l[0] + '" aria-pressed="' + (V.lang === l[0]) + '"' }); }).join("") + "</div>" +
+        '<p class="min-w-0 text-xs text-muted-foreground sm:flex-1">' + (V.listening ? '<span class="text-foreground italic" data-voice-interim>' + esc(V.interim || "Listening") + "…</span>" : "Say: " + esc(VOICE_EXAMPLES[V.lang])) + "</p></div>";
+      if (!V.listening && !V.heard && !V.error) out += '<p class="text-xs text-muted-foreground">The first time, the browser asks to use the microphone. Tap Allow.</p>';
+    } else if (sup === "no-browser") {
+      out += '<p class="text-xs text-muted-foreground">Voice registration works in Chrome or Edge. (In the full app, Smart voice also works in other browsers.)</p>';
+    }
+    if (V.heard || V.note || V.error) {
+      out += '<div class="flex items-start gap-2 rounded-md bg-muted/60 px-3 py-2 text-xs"><div class="min-w-0 flex-1 space-y-0.5">' +
+        (V.heard ? '<p><span class="text-muted-foreground">Heard: </span>“' + esc(V.heard) + "”</p>" : "") +
+        (V.note ? '<p class="font-medium">' + esc(V.note) + "</p>" : "") + (V.error ? '<p class="text-destructive">' + esc(V.error) + "</p>" : "") +
+        '</div><button type="button" data-act="voice-dismiss" aria-label="Dismiss" class="text-muted-foreground hover:text-foreground">' + ic("x", "size-3.5") + "</button></div>";
+    }
+    return out;
+  }
+  function quickExtraRow(qa, err) {
+    var bad = function (k) { return err[k] ? " border-destructive" : ""; };
+    var visitBtn = function (id, lbl) { return btn({ v: qa.visit === id ? "default" : "outline", s: "sm", label: lbl, act: "qa-visit", extra: "h-9 flex-1 sm:flex-none", attrs: ' data-id="' + id + '" aria-pressed="' + (qa.visit === id) + '"' }); };
+    return '<div class="grid grid-cols-2 gap-2 sm:grid-cols-[6rem_6rem_auto_minmax(0,1fr)] sm:items-center">' +
+      "<div>" + input('placeholder="Height cm" aria-label="Height in cm" inputmode="decimal" data-qa="heightCm" value="' + esc(qa.heightCm) + '"', bad("heightCm").trim()) + "</div>" +
+      "<div>" + input('placeholder="Weight kg" aria-label="Weight in kg" inputmode="decimal" data-qa="weightKg" value="' + esc(qa.weightKg) + '"', bad("weightKg").trim()) + "</div>" +
+      '<div class="col-span-2 flex gap-1 sm:col-span-1" role="group" aria-label="Visit">' + visitBtn("NEW", "First visit") + visitBtn("REPEAT", "Repeat visit") + "</div>" +
+      '<div class="col-span-2 flex flex-wrap items-center gap-1 sm:col-span-1"><label class="flex min-w-0 basis-full items-center gap-2 text-xs text-muted-foreground sm:basis-auto sm:flex-1"><span class="shrink-0">Next follow-up</span>' +
+      input('type="date" aria-label="Next follow-up date" min="' + today() + '" data-qa="fu" value="' + esc(qa.fu) + '"', ("h-9 min-w-0 flex-1" + bad("fu")).trim()) + "</label>" +
+      [[7, "+7 days"], [15, "+15 days"], [30, "+1 month"]].map(function (c) { return btn({ v: "ghost", s: "sm", label: c[1], act: "qa-fu", extra: "h-8 px-2 text-xs", attrs: ' data-id="' + c[0] + '"' }); }).join("") + "</div></div>" +
+      (err.heightCm || err.weightKg || err.fu ? '<p class="text-xs text-destructive">' + esc(err.heightCm || err.weightKg || err.fu) + "</p>" : "");
+  }
+  function quickAddSave() {
+    var qa = ui.qa, er = {}, qm = qa.mobile.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
+    if (qa.name.trim().length < 2) er.name = "Enter the patient's full name";
+    if (!/^[6-9]\d{9}$/.test(qm)) er.mobile = "Enter a valid 10-digit Indian mobile number";
+    if (qa.age === "" || +qa.age > 120) er.age = "Enter an age between 0 and 120";
+    if (!qa.gender) er.gender = "Select a gender";
+    if (qa.heightCm && (+qa.heightCm < 30 || +qa.heightCm > 250)) er.heightCm = "Height should be 30–250 cm";
+    if (qa.weightKg && (+qa.weightKg < 1 || +qa.weightKg > 300)) er.weightKg = "Weight should be 1–300 kg";
+    if (qa.fu && qa.fu < today()) er.fu = "Follow-up date must be today or later";
+    if (Object.keys(er).length) { ui.qaErr = er; render(); return toast("Please fix the highlighted fields."); }
+    var qn = ++S.seq.pat, nm = qa.name.trim().replace(/\s+/g, " ").replace(/(^|\s)([a-z])/g, function (_, sp, c) { return sp + c.toUpperCase(); }).slice(0, 60);
+    var qp = { id: "p" + qn, name: nm, age: +qa.age, gender: qa.gender, mobile: "+91 " + qm.slice(0, 5) + " " + qm.slice(5), code: CODE + "-000" + pad(qn), consent: true, optOut: false, created: today(),
+      h: qa.heightCm ? +qa.heightCm : null, w: qa.weightKg ? Math.round(+qa.weightKg * 10) / 10 : null, visit: qa.visit || "NEW", fu: qa.fu || null };
+    S.patients.push(qp); ui.qa = emptyQa(); ui.qaErr = {}; ui.qaAdded = { id: qp.id, name: qp.name, code: qp.code };
+    ui.voice.heard = ""; ui.voice.note = "";
+    commit(qp.name + " added", "Patient ID " + qp.code);
+  }
+  function addedBanner() {
+    var a = ui.qaAdded; if (!a) return "";
+    return '<div class="flex flex-col gap-2 rounded-lg border border-green-200 bg-green-50 p-3 sm:flex-row sm:items-center" role="status"><p class="flex min-w-0 items-center gap-2 text-sm text-green-900 sm:flex-1">' + ic("circle-check", "size-4 shrink-0") +
+      '<span class="truncate"><strong>' + esc(a.name) + "</strong> added · " + a.code + '</span></p><div class="grid grid-cols-2 gap-2 sm:flex">' +
+      btn({ s: "sm", icon: "list-plus", label: "Check in now", href: "#/clinic/queue?walkin=1&patientId=" + a.id }) +
+      btn({ v: "outline", s: "sm", icon: "calendar-plus", label: "Book", href: "#/clinic/appointments?new=1&patientId=" + a.id }) + "</div></div>";
+  }
+
   function pagePatients(u, r) {
     var q = ui.patQ.trim().toLowerCase(), t = today();
     var list = S.patients.filter(function (p) { return !q || (p.name + " " + p.mobile + " " + p.code).toLowerCase().indexOf(q) > -1; }).slice().reverse();
     if (r.q["new"] === "1") setTimeout(function () { history.replaceState(null, "", "#/clinic/patients"); registerDialog(); }, 0);
+    // From the phone "+" menu: jump straight to the quick-add name field.
+    if (r.q.add === "1") setTimeout(function () { history.replaceState(null, "", "#/clinic/patients"); var n = document.querySelector("[data-qa=name]"); if (n) n.focus(); }, 0);
     var qa = ui.qa, err = ui.qaErr || {};
     var bad = function (k) { return err[k] ? " border-destructive focus-visible:ring-destructive/30" : ""; };
     var gBtn = function (g, lbl) { return btn({ v: qa.gender === g ? "default" : "outline", label: g[0], act: "qa-g", extra: "w-10 px-0" + (err.gender && qa.gender !== g ? " border-destructive" : ""), attrs: ' data-id="' + g + '" aria-pressed="' + (qa.gender === g) + '" aria-label="' + lbl + '"' }); };
-    var quick = card(cardContent('<form novalidate class="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_5rem_auto_auto] sm:items-start" aria-label="Quick add patient" data-form="quick-add">' +
+    var quick = card(cardContent('<div class="space-y-3">' + voicePanel() + '<form novalidate class="space-y-2" aria-label="Quick add patient" data-form="quick-add"><div class="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_5rem_auto_auto] sm:items-start">' +
       '<div class="col-span-2 sm:col-span-1">' + input('placeholder="Patient name" aria-label="Patient name" autocomplete="off" data-qa="name" value="' + esc(qa.name) + '"', bad("name").trim()) + (err.name ? '<p class="mt-1 text-xs text-destructive">' + err.name + "</p>" : "") + "</div>" +
       '<div class="col-span-2 sm:col-span-1">' + input('placeholder="Mobile (10 digits)" aria-label="Mobile" inputmode="numeric" maxlength="14" autocomplete="off" data-qa="mobile" value="' + esc(qa.mobile) + '"', bad("mobile").trim()) + (err.mobile ? '<p class="mt-1 text-xs text-destructive">' + err.mobile + "</p>" : "") + "</div>" +
       "<div>" + input('placeholder="Age" aria-label="Age in years" inputmode="numeric" data-qa="age" value="' + esc(qa.age) + '"', bad("age").trim()) + "</div>" +
       '<div class="flex gap-1" role="group" aria-label="Gender">' + gBtn("Male", "Male") + gBtn("Female", "Female") + gBtn("Other", "Other") + "</div>" +
-      btn({ icon: "plus", label: "Add patient", type: "submit", extra: "col-span-2 sm:col-span-1" }).replace(">" + ic("plus") + " Add patient<", ">" + ic("plus") + "Add patient<") + "</form>" +
-      '<p class="mt-2 text-xs text-muted-foreground">Patient ID is made automatically and WhatsApp updates are on. Need address or email? Use “Register patient”.</p>', "px-4"), "gap-(--card-spacing) mb-4 py-4");
+      btn({ icon: "plus", label: "Add patient", type: "submit", extra: "h-9 max-md:hidden" }) + "</div>" + quickExtraRow(qa, err) +
+      btn({ icon: "plus", label: "Add patient", type: "submit", extra: "h-11 w-full md:hidden" }) + "</form>" + addedBanner() +
+      '<p class="text-xs text-muted-foreground">Type one line, or tap “Speak to register” and say everything at once. Patient ID is automatic and WhatsApp updates are on.</p></div>', "px-4"), "gap-(--card-spacing) mb-4 py-4");
     var view = list.map(function (p) {
       var lv = lastVisit(p.id), fu = nextFollowUp(p.id), bills = dueBills(p.id);
-      return { p: p, ageSex: p.age + " / " + p.gender[0], lastVisit: lv ? fmtLong(lv.date) : null, followUp: fu ? fmtDay(fu) : null, due: bills.reduce(function (s, i) { return s + i.total - i.paid; }, 0), inv: bills[0] ? bills[0].id : null };
+      var body = [p.h ? Math.round(p.h) + " cm" : null, p.w ? p.w + " kg" : null].filter(Boolean).join(" · ");
+      return { p: p, ageSex: p.age + " / " + p.gender[0], body: body || null, repeat: p.visit === "REPEAT", lastVisit: lv ? fmtLong(lv.date) : null, followUp: fu ? fmtDay(fu) : null, due: bills.reduce(function (s, i) { return s + i.total - i.paid; }, 0), inv: bills[0] ? bills[0].id : null };
     });
     var actions = function (v) {
       return (v.due > 0 && v.inv ? btn({ s: "sm", label: "Collect " + rs(v.due), href: "#/clinic/billing/" + v.inv }) : "") +
         btn({ v: "outline", s: "sm", icon: "calendar-plus", label: "Book", href: "#/clinic/appointments?new=1&patientId=" + v.p.id });
     };
-    var desk = table([["Patient ID", "pl-4"], ["Name"], ["Mobile"], ["Age / Sex"], ["Last visit"], ["Next follow-up"], ["Bill due", "text-right"], ['<span class="sr-only">Actions</span>', "pr-4 text-right"]], view.map(function (v) {
-      return tr([[v.p.code, "pl-4 font-mono text-xs text-muted-foreground"], ['<a class="font-medium hover:text-primary hover:underline" href="#/clinic/patients">' + esc(v.p.name) + "</a>", ""],
-        [esc(v.p.mobile), "tabular-nums"], [v.ageSex, "tabular-nums"], [v.lastVisit || "—", "text-muted-foreground"],
+    var desk = table([["Patient ID", "pl-4"], ["Name"], ["Mobile"], ["Age / Sex"], ["Ht / Wt"], ["Last visit"], ["Next follow-up"], ["Bill due", "text-right"], ['<span class="sr-only">Actions</span>', "pr-4 text-right"]], view.map(function (v) {
+      return tr([[v.p.code, "pl-4 font-mono text-xs text-muted-foreground"], ['<a class="font-medium hover:text-primary hover:underline" href="#/clinic/patients">' + esc(v.p.name) + "</a>" + (v.repeat ? '<span class="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">Repeat</span>' : ""), ""],
+        [esc(v.p.mobile), "tabular-nums"], [v.ageSex, "tabular-nums"], [v.body || "—", "whitespace-nowrap text-muted-foreground tabular-nums"], [v.lastVisit || "—", "text-muted-foreground"],
         [v.followUp || "—", v.followUp ? "font-medium text-primary" : "text-muted-foreground"],
         [v.due > 0 ? rs(v.due) : "—", v.due > 0 ? "text-right font-semibold tabular-nums text-amber-700" : "text-right text-muted-foreground"],
         ['<div class="flex justify-end gap-2">' + actions(v) + "</div>", "pr-4"]]);
     })).replace('class="w-full caption-bottom text-sm"', 'class="w-full caption-bottom text-sm hidden md:table"');
     var phone = '<ul class="divide-y md:hidden">' + view.map(function (v) {
-      return '<li class="px-4 py-3"><div class="flex items-start justify-between gap-3"><div class="min-w-0"><a class="block truncate font-medium hover:text-primary hover:underline" href="#/clinic/patients">' + esc(v.p.name) + '</a><span class="block text-xs text-muted-foreground"><span class="font-mono">' + v.p.code + "</span> · " + v.ageSex + ' · <span class="tabular-nums">' + esc(v.p.mobile) + "</span></span></div>" +
+      return '<li class="px-4 py-3"><div class="flex items-start justify-between gap-3"><div class="min-w-0"><a class="block truncate font-medium hover:text-primary hover:underline" href="#/clinic/patients">' + esc(v.p.name) + '</a><span class="block text-xs text-muted-foreground"><span class="font-mono">' + v.p.code + "</span> · " + v.ageSex + ' · <span class="tabular-nums">' + esc(v.p.mobile) + "</span>" + (v.body ? " · " + v.body : "") + (v.repeat ? " · Repeat" : "") + "</span></div>" +
         (v.due > 0 ? '<span class="shrink-0 text-sm font-semibold tabular-nums text-amber-700">' + rs(v.due) + " due</span>" : "") + "</div>" +
         '<p class="mt-1 text-xs text-muted-foreground">Last visit: ' + (v.lastVisit || "none yet") + (v.followUp ? ' · <span class="font-medium text-primary">Follow-up ' + v.followUp + "</span>" : "") + "</p>" +
         '<div class="mt-2 flex gap-2 [&amp;&gt;*]:flex-1">' + actions(v) + "</div></li>";
@@ -701,7 +881,8 @@
       field(label('Patient <span class="text-destructive">*</span>'), select('data-book="pid" aria-label="Patient"', [["", "Select patient"]].concat(S.patients.map(function (p) { return [p.id, p.name + " · " + p.code]; })), b.pid)) +
       '<div class="grid gap-4 sm:grid-cols-2">' + field(label('Doctor <span class="text-destructive">*</span>'), select('data-book="did" aria-label="Doctor"', S.doctors.map(function (d) { return [d.id, d.name]; }), b.did)) +
       field(label('Date <span class="text-destructive">*</span>'), '<input type="date" data-book="date" min="' + today() + '" class="' + icls() + '" value="' + b.date + '">') + "</div>" +
-      field(label('Appointment type <span class="text-destructive">*</span>'), '<div class="grid grid-cols-2 gap-2">' + kindBtn("CLINIC", "building-complex", "In-person") + (hasFeature("onlineConsult") ? kindBtn("ONLINE", "video", "Online") : kindBtn("ONLINE", "video", "Online (off)", true)) + "</div>") +
+      // Online consultations are an extra: when off, every visit is in-person and the choice is hidden.
+      (hasFeature("onlineConsult") ? field(label('Appointment type <span class="text-destructive">*</span>'), '<div class="grid grid-cols-2 gap-2">' + kindBtn("CLINIC", "building-complex", "In-person") + kindBtn("ONLINE", "video", "Online") + "</div>") : "") +
       field(label('Time slot <span class="text-destructive">*</span>'), '<div class="space-y-3 rounded-lg"><p class="text-xs text-muted-foreground">' + (free ? free + " slots free" : "All slots are booked or past for this day.") + "</p>" + groups.map(function (g) {
         return '<div><p class="mb-1.5 text-xs font-medium text-muted-foreground">' + g[0] + '</p><div class="grid grid-cols-3 gap-1.5 sm:grid-cols-5" role="radiogroup" aria-label="' + g[0] + ' slots">' + g[1].map(function (s) {
           return '<button type="button" role="radio" aria-checked="' + (b.time === s.t) + '" data-act="book-slot" data-t="' + s.t + '"' + (s.free ? "" : ' disabled title="Already booked"') + ' class="h-8 rounded-md border text-xs font-medium tabular-nums transition-colors' + (s.free ? " hover:border-primary hover:text-primary" : " cursor-not-allowed bg-muted text-muted-foreground/60 line-through") + (b.time === s.t ? " border-primary bg-primary text-primary-foreground hover:text-primary-foreground" : "") + '">' + fmtTime(s.t) + "</button>";
@@ -711,7 +892,8 @@
       footer(btn({ v: "outline", label: "Cancel", act: "close-dialog" }) + btn({ label: "Book appointment", type: "submit" })) + "</form>", "sm:max-w-xl");
   }
 
-  function pageQueue(u) {
+  function pageQueue(u, r) {
+    if (r && r.q.walkin === "1") setTimeout(function () { history.replaceState(null, "", "#/clinic/queue"); bookDialog({ pid: r.q.patientId || "", did: "d1", date: today() }); }, 0);
     var t = today(), all = S.appts.filter(function (a) { return a.date === t; });
     var docs = S.doctors.filter(function (d) { return !ui.queueDoc || d.id === ui.queueDoc; });
     var mine = all.filter(function (a) { return !ui.queueDoc || a.did === ui.queueDoc; });
@@ -864,10 +1046,17 @@
   }
 
   function followUps() {
-    return S.rx.filter(function (x) { return x.followUp; }).map(function (x) {
+    var t = today();
+    var fromVisits = S.rx.filter(function (x) { return x.followUp; }).map(function (x) {
       var booked = S.appts.some(function (a) { return a.pid === x.pid && a.did === x.did && a.date >= x.date && a.id !== x.apptId && a.status !== "CANCELLED" && a.date > x.date; });
       return { rx: x, booked: booked };
-    }).sort(function (a, b) { return a.rx.followUp.localeCompare(b.rx.followUp); });
+    });
+    // Follow-up dates entered at the desk (register / voice), e.g. carried over from the old register book.
+    var fromDesk = S.patients.filter(function (p) { return p.fu && p.fu >= addDays(t, -14) && p.fu <= addDays(t, 30); }).map(function (p) {
+      var booked = S.appts.some(function (a) { return a.pid === p.id && a.date >= t && a.status !== "CANCELLED"; });
+      return { rx: { pid: p.id, did: "d1", followUp: p.fu, date: p.created, fuReminded: p.fuReminded === p.fu }, desk: true, booked: booked };
+    });
+    return fromVisits.concat(fromDesk).sort(function (a, b) { return a.rx.followUp.localeCompare(b.rx.followUp); });
   }
   // Follow-ups not booked yet whose date is within the next 2 days and not reminded yet (the app's FOLLOW_UP_DAYS_BEFORE).
   function dueFollowUps() {
@@ -880,7 +1069,7 @@
       card(list.length ? table([["Due", "pl-4"], ["Patient"], ["Doctor", "hidden md:table-cell"], ["Last visit", "hidden sm:table-cell"], ["Follow-up visit", "pr-4 text-right"]], list.map(function (f) {
         var p = P(f.rx.pid);
         return tr([['<span class="font-medium">' + fmtDay(f.rx.followUp) + "</span>", "pl-4"], ['<span class="font-medium">' + esc(p.name) + '</span><span class="block text-xs text-muted-foreground">' + p.code + " · " + esc(p.mobile) + (p.consent ? ' <span class="inline-flex items-center gap-0.5 text-green-700">' + ic("message-circle", "size-3") + "WhatsApp</span>" : "") + "</span>", ""],
-          [D(f.rx.did).name, "hidden md:table-cell"], ['<span class="text-muted-foreground">' + fmtLong(f.rx.date) + "</span>", "hidden sm:table-cell"],
+          [f.desk ? '<span class="text-muted-foreground">Set at the desk</span>' : D(f.rx.did).name, "hidden md:table-cell"], ['<span class="text-muted-foreground">' + (f.desk ? "—" : fmtLong(f.rx.date)) + "</span>", "hidden sm:table-cell"],
           [f.booked ? pill("green", "Booked") : btn({ v: "outline", s: "sm", icon: "calendar-check", label: "Book follow-up", act: "book", attrs: ' data-pid="' + f.rx.pid + '" data-did="' + f.rx.did + '" data-date="' + (f.rx.followUp < today() ? today() : f.rx.followUp) + '"' }), "pr-4 text-right"]]);
       })) : empty("calendar-check-2", "No follow-ups due"), "gap-0 py-0");
   }
@@ -940,9 +1129,10 @@
     var data = window.RECARE || { features: {} }, admin = u.role === "admin";
     var planName = function (k) { return k === "auditLog" || k === "notificationSettings" || k === "labTests" ? "Pro Max" : "Pro"; };
     return '<ul class="divide-y">' + Object.keys(data.features).map(function (k) {
-      var f = data.features[k], inPlan = planHas(k), on = inPlan && (S.features || []).indexOf(k) > -1, dis = !admin || !inPlan, st = on ? "checked" : "unchecked";
+      var serverOnly = k === "aiVoice";
+      var f = data.features[k], inPlan = planHas(k), on = !serverOnly && inPlan && (S.features || []).indexOf(k) > -1, dis = !admin || !inPlan || serverOnly, st = on ? "checked" : "unchecked";
       return '<li class="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0"><label for="feature-' + k + '" class="min-w-0"><span class="flex flex-wrap items-center gap-2 text-sm font-medium">' + esc(f.label) +
-        (f.comingSoon ? pill("slate", "Coming soon") : !inPlan ? pill("slate", planName(k) + " plan") : "") + '</span><span class="mt-0.5 block text-xs text-muted-foreground">' + esc(f.description) + "</span></label>" +
+        (f.comingSoon ? pill("slate", "Coming soon") : serverOnly ? pill("blue", "Full app") : !inPlan ? pill("slate", planName(k) + " plan") : "") + '</span><span class="mt-0.5 block text-xs text-muted-foreground">' + esc(f.description) + (serverOnly ? ". Needs the ReCare server, so it is off in this browser-only demo; voice here uses the browser and keyword rules." : "") + "</span></label>" +
         '<button type="button" role="switch" aria-checked="' + on + '" data-state="' + st + '" value="on" data-slot="switch" data-size="default" class="peer group/switch relative inline-flex shrink-0 items-center rounded-full border border-transparent transition-all outline-none group-has-[:focus-visible]/field-label:border-transparent group-has-[:focus-visible]/field-label:ring-0 after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 data-checked:bg-primary data-unchecked:bg-input dark:data-unchecked:bg-input/80 data-disabled:cursor-not-allowed data-disabled:opacity-50" id="feature-' + k + '" aria-label="' + esc(f.label) + '" data-act="feature-toggle" data-id="' + k + '"' + (dis ? ' disabled data-disabled=""' : "") + '><span data-state="' + st + '" data-slot="switch-thumb" class="pointer-events-none block rounded-full bg-background ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 group-data-[size=default]/switch:data-checked:translate-x-[calc(100%-2px)] group-data-[size=sm]/switch:data-checked:translate-x-[calc(100%-2px)] dark:data-checked:bg-primary-foreground group-data-[size=default]/switch:data-unchecked:translate-x-0 group-data-[size=sm]/switch:data-unchecked:translate-x-0 dark:data-unchecked:bg-foreground"></span></button></li>';
     }).join("") + (admin ? '<li class="pt-3 text-xs text-muted-foreground">Locked features need a bigger plan. <a class="text-primary hover:underline" href="#/clinic/settings?tab=plan">Compare plans</a></li>' : '<li class="pt-3 text-xs text-muted-foreground">Only a Clinic Admin can change these.</li>') + "</ul>";
   }
@@ -984,7 +1174,7 @@
         if (a.status === "COMPLETED") return btn({ v: "outline", s: "sm", icon: "stethoscope", label: "View", href: "#/doctor/consultations/" + a.id });
         return "";
       } })) : empty("calendar-days", "No appointments today"), "px-0"), "gap-0 py-0") + "</div>" +
-      '<div class="flex flex-col gap-6">' + card(cardHeader("Current consultation") + cardContent(cur ? '<div class="space-y-4"><div class="flex items-center gap-3"><span class="flex h-10 min-w-12 items-center justify-center rounded-md bg-primary px-2 font-mono text-base font-semibold text-primary-foreground">' + pad(cur.token) + '</span><div class="min-w-0"><p class="truncate font-medium">' + esc(P(cur.pid).name) + '</p><p class="text-xs text-muted-foreground">' + P(cur.pid).code + " · since " + clock(cur.calledAt || Date.now()) + "</p>" + typeTag(cur) + "</div></div>" + btn({ icon: "stethoscope", label: "Continue consultation", href: "#/doctor/consultations/" + cur.id, extra: "w-full" }) + "</div>"
+      '<div class="flex flex-col gap-6 max-xl:order-first">' + card(cardHeader("Current consultation") + cardContent(cur ? '<div class="space-y-4"><div class="flex items-center gap-3"><span class="flex h-10 min-w-12 items-center justify-center rounded-md bg-primary px-2 font-mono text-base font-semibold text-primary-foreground">' + pad(cur.token) + '</span><div class="min-w-0"><p class="truncate font-medium">' + esc(P(cur.pid).name) + '</p><p class="text-xs text-muted-foreground">' + P(cur.pid).code + " · since " + clock(cur.calledAt || Date.now()) + "</p>" + typeTag(cur) + "</div></div>" + btn({ icon: "stethoscope", label: "Continue consultation", href: "#/doctor/consultations/" + cur.id, extra: "w-full" }) + "</div>"
         : '<p class="text-sm text-muted-foreground">' + (waiting ? waiting + " waiting. Call the next patient when you are ready." : "No one is waiting. Reception checks patients in.") + "</p>")) + "</div></div>";
   }
   function doctorCallNext(did) {
@@ -1027,7 +1217,7 @@
       : card(cardHeader("Prescription", "Issued prescriptions are never edited. Corrections are issued as a new version.") + cardContent('<div class="space-y-5"><div class="space-y-3">' + a.meds.map(function (m, i) {
         var mi = function (k, ph, extra) { return input('data-med="' + i + '" data-k="' + k + '" placeholder="' + ph + '" value="' + esc(m[k]) + '"' + ro + (k === "freq" ? ' list="rx-frequencies"' : "") + (k === "days" ? ' type="number" min="1" max="365"' : ""), extra); };
         return '<div class="rounded-lg border p-3"><div class="mb-2 flex items-center justify-between"><span class="text-xs font-medium text-muted-foreground">Medicine ' + (i + 1) + "</span>" + btn({ v: "ghost", s: "icon-sm", icon: "trash", act: "rm-med", attrs: ' data-i="' + i + '" aria-label="Remove medicine ' + (i + 1) + '"', disabled: a.meds.length === 1 || !editable }) + "</div>" +
-          '<div class="grid gap-3 sm:grid-cols-6">' + field(label("Medicine name"), mi("name", "e.g. Paracetamol 650"), "sm:col-span-3") + field(label("Dosage"), mi("dose", "650 mg"), "sm:col-span-1") + field(label("Frequency"), mi("freq", "1-0-1"), "sm:col-span-1") + field(label("Days"), mi("days", "5"), "sm:col-span-1") +
+          '<div class="grid grid-cols-2 gap-3 sm:grid-cols-6">' + field(label("Medicine name"), mi("name", "e.g. Paracetamol 650"), "col-span-2 sm:col-span-3") + field(label("Dosage"), mi("dose", "650 mg"), "sm:col-span-1") + field(label("Frequency"), mi("freq", "1-0-1"), "sm:col-span-1") + field(label("Days"), mi("days", "5"), "sm:col-span-1") +
           field(label("Timing"), select('data-med="' + i + '" data-k="timing"' + ro, [["", "—"], ["After food", "After food"], ["Before food", "Before food"], ["With food", "With food"], ["Empty stomach", "Empty stomach"], ["At bedtime", "At bedtime"]], m.timing), "sm:col-span-2") + field(label("Instructions"), mi("note", "Optional"), "sm:col-span-4") + "</div></div>";
       }).join("") + '<datalist id="rx-frequencies"><option value="1-0-1"><option value="1-0-0"><option value="0-0-1"><option value="1-1-1"><option value="0-1-0"><option value="SOS (as needed)"></datalist>' +
         btn({ v: "outline", s: "sm", icon: "plus", label: "Add medicine", act: "add-med", disabled: !editable }) + "</div>" +
@@ -1141,10 +1331,12 @@
   // Dialogs, documents and toasts
   // =====================================================================
   function footer(inner) { return '<div data-slot="dialog-footer" class="-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end">' + inner + "</div>"; }
+  // Same as the app: a bottom sheet on phones, a centred dialog from sm up.
+  var DIALOG = "fixed inset-x-0 bottom-0 z-50 grid w-full gap-4 rounded-t-2xl bg-popover p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm text-popover-foreground ring-1 ring-foreground/10 duration-200 outline-none data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-bottom-10 data-closed:animate-out data-closed:fade-out-0 data-closed:slide-out-to-bottom-10 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:pb-4 sm:duration-100 sm:data-open:slide-in-from-bottom-0 sm:data-open:zoom-in-95 sm:data-closed:slide-out-to-bottom-0 sm:data-closed:zoom-out-95";
   function dialog(title, desc, body, width) {
     var keep = layer.querySelector("[data-slot=dialog-content]"), scroll = keep ? keep.scrollTop : 0;
     layer.innerHTML = '<div data-state="open" data-slot="dialog-overlay" data-act="close-dialog" class="fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs"></div>' +
-      '<div role="dialog" aria-modal="true" aria-label="' + esc(title.replace(/<[^>]+>/g, "")) + '" data-state="open" data-slot="dialog-content" class="fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none max-h-[92vh] overflow-y-auto ' + (width || "sm:max-w-lg") + '">' +
+      '<div role="dialog" aria-modal="true" aria-label="' + esc(title.replace(/<[^>]+>/g, "")) + '" data-state="open" data-slot="dialog-content" class="' + DIALOG + " max-h-[92vh] overflow-y-auto " + (width || "sm:max-w-lg") + '">' +
       '<div data-slot="dialog-header" class="flex flex-col gap-2"><h2 data-slot="dialog-title" class="font-heading text-base leading-none font-medium">' + title + "</h2>" + (desc ? '<p data-slot="dialog-description" class="text-sm text-muted-foreground">' + desc + "</p>" : "") + "</div>" + body +
       btn({ v: "ghost", s: "icon-sm", icon: "x", act: "close-dialog", extra: "absolute top-2 right-2", attrs: ' aria-label="Close"' }) + "</div>";
     if (keep) layer.querySelector("[data-slot=dialog-content]").scrollTop = scroll;
@@ -1190,6 +1382,8 @@
       case "collapse": ui.collapsed = !ui.collapsed; try { localStorage.setItem("recare.sidebar.collapsed", ui.collapsed ? "1" : "0"); } catch (x) { /* ignore */ } return render();
       case "mobile-nav": ui.mobileNav = true; return render();
       case "close-nav": ui.mobileNav = false; return render();
+      case "plus": ui.plus = true; return render();
+      case "close-plus": ui.plus = false; return render();
       case "user-menu": ui.menu = !ui.menu; return render();
       case "close-menu": ui.menu = false; return render();
       case "logout": S.session = null; ui.menu = false; ui.mobileNav = false; save(); return go("/login");
@@ -1229,6 +1423,11 @@
       // Patients
       case "register": return registerDialog();
       case "qa-g": ui.qa.gender = id; if (ui.qaErr) ui.qaErr.gender = ""; return render();
+      case "qa-visit": ui.qa.visit = id; return render();
+      case "qa-fu": ui.qa.fu = addDays(today(), +id); if (ui.qaErr) ui.qaErr.fu = ""; return render();
+      case "voice": return ui.voice.listening ? voiceFinish() : voiceStart();
+      case "voice-lang": ui.voice.lang = id; try { localStorage.setItem("recare.voiceLang", id); } catch (e) { /* ignore */ } return render();
+      case "voice-dismiss": ui.voice.heard = ""; ui.voice.note = ""; ui.voice.error = ""; return render();
       // Inbox
       case "inbox-tab": ui.inboxTab = id; return render();
       case "escalate": { var cv = conv(el.getAttribute("data-pid")); cv.status = "ESCALATED"; cv.did = cv.did || "d1"; return commit("Escalated to " + D(cv.did).name, "Medical messages are now hidden from reception."); }
@@ -1244,7 +1443,11 @@
         var due = S.appts.filter(function (x) { return x.date === dayKey(1) && x.status === "BOOKED" && !x.reminded; }), sentN = 0;
         due.forEach(function (x) { x.reminded = true; if (notify(x.pid, { from: "bot", text: "Reminder: you have an appointment with " + D(x.did).name + " at " + CLINIC + " tomorrow, " + fmtTime(x.time) + ". Please confirm.", buttons: [{ id: "ap:ok:" + x.id, title: "Confirm" }, { id: "cx:" + x.id, title: "Cancel" }] })) sentN++; });
         // Follow-up reminder: once, 2 days before the follow-up date.
-        dueFollowUps().forEach(function (f) { f.rx.fuReminded = true; if (notify(f.rx.pid, { from: "bot", text: "Your follow-up visit with " + D(f.rx.did).name + " is due on " + fmtDay(f.rx.followUp) + ". Would you like to book it?", buttons: [{ id: "m:book", title: "Book follow-up" }, MENU_BTN] })) sentN++; });
+        dueFollowUps().forEach(function (f) {
+          if (f.desk) P(f.rx.pid).fuReminded = f.rx.followUp; else f.rx.fuReminded = true;
+          var msg = f.desk ? "Reminder: your follow-up visit at " + CLINIC + " is due on " + fmtDay(f.rx.followUp) + ". Would you like to book it?" : "Your follow-up visit with " + D(f.rx.did).name + " is due on " + fmtDay(f.rx.followUp) + ". Would you like to book it?";
+          if (notify(f.rx.pid, { from: "bot", text: msg, buttons: [{ id: "m:book", title: "Book follow-up" }, MENU_BTN] })) sentN++;
+        });
         return commit(sentN ? sentN + " reminder" + (sentN === 1 ? "" : "s") + " sent" : "Nothing new to send", sentN ? "Patients got them on WhatsApp." : "Each reminder goes only once.");
       }
       case "settings-tab": ui.settingsTab = id; if (location.hash.indexOf("tab=") > -1) { history.replaceState(null, "", "#/clinic/settings"); } return render();
@@ -1292,7 +1495,10 @@
       var again = document.querySelector('[data-input="' + k + '"]'); if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (x) { /* ignore */ } }
       return;
     }
-    if ((k = t.getAttribute("data-qa"))) { ui.qa[k] = k === "age" ? t.value.replace(/\D/g, "").slice(0, 3) : t.value; if (k === "age" && t.value !== ui.qa.age) t.value = ui.qa.age; if (ui.qaErr) ui.qaErr[k] = ""; return; }
+    if ((k = t.getAttribute("data-qa"))) {
+      var clean = k === "age" ? t.value.replace(/\D/g, "").slice(0, 3) : k === "heightCm" || k === "weightKg" ? t.value.replace(/[^\d.]/g, "").slice(0, 5) : t.value;
+      ui.qa[k] = clean; if (t.value !== clean) t.value = clean; if (ui.qaErr) ui.qaErr[k] = ""; ui.qaAdded = null; return;
+    }
     if ((k = t.getAttribute("data-c"))) { var a = A(route().path.split("/").pop()); if (a) { a.consult[k] = t.value; save(); } return; }
     if (t.hasAttribute("data-med")) { var am = A(route().path.split("/").pop()); if (am) { am.meds[+t.getAttribute("data-med")][t.getAttribute("data-k")] = t.value; save(); } return; }
     if ((k = t.getAttribute("data-book")) && ui.book) { ui.book[k] = t.value; if (k === "did" || k === "date") { ui.book.time = ""; renderBook(); } return; }
@@ -1333,19 +1539,7 @@
       closeDialog(); ui.apptDate = a.date;
       return commit("Appointment booked", fmtDay(a.date) + ", " + fmtTime(a.time) + " with " + D(a.did).name + (sent ? ". Confirmation sent on WhatsApp." : "."));
     }
-    if (kind === "quick-add") {
-      var qa = ui.qa, er = {}, qm = qa.mobile.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
-      if (qa.name.trim().length < 2) er.name = "Enter the patient's full name";
-      if (!/^[6-9]\d{9}$/.test(qm)) er.mobile = "Enter a valid 10-digit Indian mobile number";
-      if (qa.age === "" || +qa.age > 120) er.age = "Enter an age between 0 and 120";
-      if (!qa.gender) er.gender = "Select a gender";
-      if (Object.keys(er).length) { ui.qaErr = er; render(); return toast("Please fix the highlighted fields."); }
-      var qn = ++S.seq.pat, qp = { id: "p" + qn, name: qa.name.trim().slice(0, 60), age: +qa.age, gender: qa.gender, mobile: "+91 " + qm.slice(0, 5) + " " + qm.slice(5), code: CODE + "-000" + pad(qn), consent: true, optOut: false, created: today() };
-      S.patients.push(qp); ui.qa = { name: "", mobile: "", age: "", gender: "" }; ui.qaErr = {};
-      commit(qp.name + " added", "Patient ID " + qp.code);
-      var nm = document.querySelector('[data-qa="name"]'); if (nm) nm.focus();
-      return;
-    }
+    if (kind === "quick-add") return quickAddSave();
     if (kind === "register") {
       var name = f.name.value.trim(), mob = f.mobile.value.replace(/\D/g, "");
       if (name.length < 2) return toast("Enter the patient's name");
@@ -1377,9 +1571,9 @@
     }
   });
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") { if (layer.innerHTML) closeDialog(); else if (ui.menu || ui.mobileNav) { ui.menu = false; ui.mobileNav = false; render(); } }
+    if (e.key === "Escape") { if (layer.innerHTML) closeDialog(); else if (ui.menu || ui.mobileNav || ui.plus) { ui.menu = false; ui.mobileNav = false; ui.plus = false; render(); } }
   });
-  window.addEventListener("hashchange", function () { ui.mobileNav = false; ui.menu = false; ui.rowMenu = null; render(); window.scrollTo(0, 0); var th = document.getElementById("thread"); if (th) th.scrollTop = th.scrollHeight; });
+  window.addEventListener("hashchange", function () { ui.mobileNav = false; ui.menu = false; ui.plus = false; ui.rowMenu = null; render(); window.scrollTo(0, 0); var th = document.getElementById("thread"); if (th) th.scrollTop = th.scrollHeight; });
   // Other tabs (for example the simulator next to the clinic panel) update this one.
   window.addEventListener("storage", function (e) {
     if (e.key !== KEY || !e.newValue) return;

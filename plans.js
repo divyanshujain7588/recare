@@ -7,7 +7,9 @@ window.RECARE = {
       "tagline": "Everything a single-doctor clinic needs, with WhatsApp built in.",
       "price": null,
       "doctorLimit": 1,
-      "features": []
+      "features": [
+        "aiVoice"
+      ]
     },
     {
       "id": "PRO",
@@ -16,6 +18,7 @@ window.RECARE = {
       "price": null,
       "doctorLimit": 5,
       "features": [
+        "aiVoice",
         "onlineConsult",
         "doctorEscalation",
         "reports",
@@ -30,6 +33,7 @@ window.RECARE = {
       "price": null,
       "doctorLimit": null,
       "features": [
+        "aiVoice",
         "onlineConsult",
         "doctorEscalation",
         "reports",
@@ -55,6 +59,10 @@ window.RECARE = {
     "WhatsApp chat inbox for the clinic team"
   ],
   "features": {
+    "aiVoice": {
+      "label": "Smart voice registration (Gemini AI)",
+      "description": "Gemini listens to the recording and fills the register from any Hindi / Hinglish / English, and marks what it guessed. The recording and details are sent to Google AI"
+    },
     "onlineConsult": {
       "label": "Online consultations",
       "description": "Audio, video or chat visits with meeting links"
