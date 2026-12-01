@@ -62,6 +62,9 @@ const DOCTORS = [
   { key: "rohan", name: "Dr. Rohan Mehta", email: "dr.rohan@sanjeevani.test", specialization: "Dermatologist", qualification: "MBBS, MD (Dermatology)", reg: "MMC-38814", fee: 800, slot: 30, online: false, days: [0, 2, 4, 6], windows: [{ startTime: "11:00", endTime: "15:00" }] },
 ] as const;
 const isOnlineDoctor = (key: string) => DOCTORS.find((d) => d.key === key)!.online;
+/** `npm run demo:single`: a typical small clinic, one doctor and one receptionist on the Basic plan. */
+const SINGLE_DOCTOR = process.argv.includes("--single") || process.env.DEMO_SINGLE_DOCTOR === "1";
+const ACTIVE_DOCTORS = SINGLE_DOCTOR ? DOCTORS.slice(0, 1) : DOCTORS;
 
 async function wipe() {
   await db.$transaction([
@@ -108,7 +111,7 @@ async function main() {
       pincode: "411038",
       gstin: "27ABCDE1234F1Z5",
       isDemo: true,
-      plan: "PRO_MAX", // every extra is available; they start switched off (simple app) and can be turned on in Settings › Clinic profile
+      plan: SINGLE_DOCTOR ? "BASIC" : "PRO_MAX", // every extra is available; they start switched off (simple app) and can be turned on in Settings › Clinic profile
     },
   });
   const cid = clinic.id;
@@ -117,11 +120,11 @@ async function main() {
     db.user.create({ data: { clinicId: cid, name, email, role, passwordHash, phone } });
   const admin = await mkUser("Meera Kulkarni", "admin@sanjeevani.test", "CLINIC_ADMIN", "9800000111");
   const reception = await mkUser("Pooja Shinde", "reception@sanjeevani.test", "RECEPTIONIST", "9800000112");
-  await mkUser("Rahul Jadhav", "reception2@sanjeevani.test", "RECEPTIONIST", "9800000113");
+  if (!SINGLE_DOCTOR) await mkUser("Rahul Jadhav", "reception2@sanjeevani.test", "RECEPTIONIST", "9800000113");
 
   type Doc = { id: string; name: string; fee: number; slot: number; days: readonly number[]; windows: readonly { startTime: string; endTime: string }[] };
   const doctors: Record<string, Doc> = {};
-  for (const [i, d] of DOCTORS.entries()) {
+  for (const [i, d] of ACTIVE_DOCTORS.entries()) {
     const user = await mkUser(d.name, d.email, "DOCTOR", `980000012${i}`);
     const profile = await db.doctorProfile.create({
       data: {
@@ -143,8 +146,10 @@ async function main() {
 
   // Dr. Kavya is on leave on her first working day 3+ days from now (no bookings that day).
   let leaveDate = "";
-  for (let i = 3; i < 10 && !leaveDate; i++) if (doctors.kavya!.days.includes(dayOfWeek(addDays(today, i)))) leaveDate = addDays(today, i);
-  await db.doctorLeave.create({ data: { clinicId: cid, doctorId: doctors.kavya!.id, date: leaveDate, reason: "Medical conference" } });
+  if (doctors.kavya) {
+    for (let i = 3; i < 10 && !leaveDate; i++) if (doctors.kavya.days.includes(dayOfWeek(addDays(today, i)))) leaveDate = addDays(today, i);
+    await db.doctorLeave.create({ data: { clinicId: cid, doctorId: doctors.kavya.id, date: leaveDate, reason: "Medical conference" } });
+  }
 
   // ── 30 patients ──────────────────────────────────────────
   const patients: Patient[] = [];
@@ -652,7 +657,8 @@ async function main() {
   });
 
   console.log(`${clinic.name}: ${patients.length} patients, ${counts.appointments} appointments, ${counts.consultations} consultations, ${counts.invoices} invoices`);
-  console.log(`Dr. Kavya Iyer on leave: ${formatDateKey(leaveDate)}`);
+  if (leaveDate) console.log(`Dr. Kavya Iyer on leave: ${formatDateKey(leaveDate)}`);
+  if (SINGLE_DOCTOR) console.log("Single-doctor clinic (Basic plan): Dr. Arjun Deshpande, one receptionist");
   console.log(`Demo password for every user: ${DEMO_PASSWORD}`);
 }
 

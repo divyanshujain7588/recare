@@ -66,3 +66,17 @@ describe("voice registration parser", () => {
     });
   });
 });
+
+describe("Gemini answer filter", () => {
+  it("keeps only values that pass the register rules", async () => {
+    const { sanitizeAiPatient } = await import("@/server/ai/gemini-patient");
+    expect(sanitizeAiPatient({ fullName: " Ramesh  Kumar ", ageYears: 45, gender: "MALE", mobile: "+91 98765-43210" })).toEqual({
+      fullName: "Ramesh Kumar",
+      ageYears: 45,
+      gender: "MALE",
+      mobile: "9876543210",
+    });
+    expect(sanitizeAiPatient({ fullName: "R2", ageYears: 300, gender: "X", mobile: "12345" })).toEqual({});
+    expect(sanitizeAiPatient("not json")).toEqual({});
+  });
+});

@@ -55,6 +55,10 @@ Built for **small clinics**. Three things come first:
    recognition (Chrome / Edge, no paid API; Chrome sends the audio to Google's speech service), needs https or localhost, and the parser
    is plain keyword rules (`src/lib/voice-patient.ts`). After saving: **Check in now** or **Book** in one tap; a number already in use
    shows who has it (family members can share one).
+   **Smart voice (optional, Gemini):** when the keyword rules miss something (free-form Hinglish, ages or numbers said in words,
+   names in Hindi script), the server asks Gemini (`src/server/ai/gemini-patient.ts`, model `GEMINI_MODEL`, key `GEMINI_API_KEY` in `.env`)
+   to fill the fields. It never saves by itself. Off until a Clinic Admin switches on "Smart voice registration" in Extra features,
+   because what is spoken is sent to Google AI. The tap "Speak to register" first asks the browser for microphone permission.
 2. **Bill made on the spot:** when the doctor completes the visit, the bill (doctor's fee) is created automatically and sent on WhatsApp.
    Reception only taps **Collect ₹…** on the dashboard or register.
 3. **Follow-up messages on WhatsApp:** a thank-you right after the visit, and a reminder **2 days before** the follow-up date.

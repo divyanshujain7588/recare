@@ -19,6 +19,7 @@
     "postinstall": "prisma generate",
     "notifications:run": "tsx scripts/run-notifications.ts",
     "demo:reset": "prisma migrate deploy && prisma db seed",
+    "demo:single": "prisma migrate deploy && tsx prisma/seed.ts --single",
     "test:e2e": "playwright test",
     "site:build": "tsx scripts/build-site.ts",
     "site:publish": "npm run site:build && git subtree push --prefix site origin gh-pages"

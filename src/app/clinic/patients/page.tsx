@@ -11,6 +11,8 @@ import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PatientsToolbar } from "@/components/patients/patients-toolbar";
 import { QuickAddPatient } from "@/components/patients/quick-add-patient";
+import { featureOn } from "@/lib/plans";
+import { geminiConfigured } from "@/server/ai/gemini-patient";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -88,7 +90,7 @@ export default async function PatientsPage({ searchParams }: PageProps<"/clinic/
       {canCreate ? (
         <Card className="mb-4 py-4">
           <CardContent className="px-4">
-            <QuickAddPatient canCheckIn={can(actor.role, "queue.manage")} canBook={canBook} />
+            <QuickAddPatient canCheckIn={can(actor.role, "queue.manage")} canBook={canBook} aiVoice={featureOn(actor, "aiVoice") && geminiConfigured()} />
             <p className="mt-2 text-xs text-muted-foreground">
               Type one line, or tap “Speak to register” and say everything at once. Patient ID is automatic and WhatsApp updates are on.
             </p>

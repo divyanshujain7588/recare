@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CalendarPlus, CheckCircle2, ListPlus, Loader2, Mic, MicOff, Plus, Users, X } from "lucide-react";
 import { toast } from "sonner";
-import { createPatientAction, searchPatientsAction } from "@/server/actions/clinic";
+import { createPatientAction, searchPatientsAction, understandSpeechAction } from "@/server/actions/clinic";
 import { isSaveCommand, parseSpokenPatient, stripSaveCommand } from "@/lib/voice-patient";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -33,7 +33,16 @@ const titleCase = (s: string) => s.replace(/\s+/g, " ").trim().replace(/(^|\s)([
  * "Ramesh Kumar, 45 years, male, mobile 98765 43210, save". Patient ID is automatic, WhatsApp is on.
  * After saving, the next step (check in now / book) is one tap.
  */
-export function QuickAddPatient({ canCheckIn = true, canBook = true }: { canCheckIn?: boolean; canBook?: boolean }) {
+export function QuickAddPatient({
+  canCheckIn = true,
+  canBook = true,
+  aiVoice = false,
+}: {
+  canCheckIn?: boolean;
+  canBook?: boolean;
+  /** Smart voice: Gemini helps when the keyword rules can't fill every field. */
+  aiVoice?: boolean;
+}) {
   const router = useRouter();
   const params = useSearchParams();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -46,6 +55,7 @@ export function QuickAddPatient({ canCheckIn = true, canBook = true }: { canChec
   const [heard, setHeard] = useState<string | null>(null);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const relistened = useRef(false);
+  const [thinking, setThinking] = useState(false);
   const startRef = useRef<(() => void) | null>(null);
   const current = useRef(v);
   useEffect(() => {
@@ -117,23 +127,12 @@ export function QuickAddPatient({ canCheckIn = true, canBook = true }: { canChec
     [router],
   );
 
-  const onSpeech = useCallback(
-    (text: string) => {
-      const wantsSave = isSaveCommand(text);
-      const parsed = parseSpokenPatient(stripSaveCommand(text));
-      const prev = current.current;
-      const next: Values = {
-        fullName: parsed.fullName ?? prev.fullName,
-        mobile: parsed.mobile ?? prev.mobile,
-        ageYears: parsed.ageYears !== undefined ? String(parsed.ageYears) : prev.ageYears,
-        gender: parsed.gender ?? prev.gender,
-      };
+  // What to do once the fields are as complete as we can get them.
+  const settle = useCallback(
+    (next: Values, wantsSave: boolean) => {
       const missing = missingOf(next);
       current.current = next;
       setV(next);
-      setHeard(text);
-      setAdded(null);
-      setErrors({});
       if (wantsSave && !missing.length) {
         setVoiceNote(null);
         save(next);
@@ -151,6 +150,47 @@ export function QuickAddPatient({ canCheckIn = true, canBook = true }: { canChec
     [save],
   );
 
+  const onSpeech = useCallback(
+    async (text: string) => {
+      const wantsSave = isSaveCommand(text);
+      const spoken = stripSaveCommand(text);
+      const parsed = parseSpokenPatient(spoken);
+      const prev = current.current;
+      let next: Values = {
+        fullName: parsed.fullName ?? prev.fullName,
+        mobile: parsed.mobile ?? prev.mobile,
+        ageYears: parsed.ageYears !== undefined ? String(parsed.ageYears) : prev.ageYears,
+        gender: parsed.gender ?? prev.gender,
+      };
+      setHeard(text);
+      setAdded(null);
+      setErrors({});
+      current.current = next;
+      setV(next);
+
+      // Smart voice (Gemini): only when the keyword rules missed something, or the name came out in Hindi script.
+      const needsAi = aiVoice && spoken.trim().length > 1 && (missingOf(next).length > 0 || /[ऀ-ॿ]/.test(next.fullName));
+      if (needsAi) {
+        setThinking(true);
+        setVoiceNote("Understanding…");
+        const res = await understandSpeechAction(spoken);
+        setThinking(false);
+        if (res.ok && res.data) {
+          const ai = res.data;
+          const latest = current.current;
+          next = {
+            fullName: ai.fullName && (!latest.fullName || /[ऀ-ॿ]/.test(latest.fullName)) ? ai.fullName : latest.fullName,
+            mobile: latest.mobile || ai.mobile || "",
+            ageYears: latest.ageYears || (ai.ageYears !== undefined ? String(ai.ageYears) : ""),
+            gender: latest.gender || ai.gender || "",
+          };
+        }
+      }
+      settle(next, wantsSave);
+    },
+    [aiVoice, settle],
+  );
+
   const speech = useSpeech(onSpeech);
   useEffect(() => {
     startRef.current = () => speech.start(lang);
@@ -162,11 +202,23 @@ export function QuickAddPatient({ canCheckIn = true, canBook = true }: { canChec
     setAdded(null);
   };
 
-  const toggleMic = () => {
+  const toggleMic = async () => {
     if (speech.listening) return speech.stop();
     relistened.current = false;
     setVoiceNote(null);
+    // First time: the browser shows its own "Allow microphone?" popup.
+    if (speech.mic !== "granted" && !(await speech.requestMic())) return;
     speech.start(lang);
+  };
+
+  const [copied, setCopied] = useState(false);
+  const copyOrigin = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.origin);
+      setCopied(true);
+    } catch {
+      /* clipboard blocked on http: the address is shown on screen */
+    }
   };
 
   const chooseLang = (id: (typeof LANGS)[number]["id"]) => {
@@ -188,12 +240,13 @@ export function QuickAddPatient({ canCheckIn = true, canBook = true }: { canChec
           <Button
             type="button"
             onClick={toggleMic}
+            disabled={thinking}
             variant={speech.listening ? "destructive" : "secondary"}
             className={cn("h-11 gap-2 sm:h-9", speech.listening && "animate-pulse")}
             aria-pressed={speech.listening}
           >
-            {speech.listening ? <MicOff /> : <Mic />}
-            {speech.listening ? "Listening… tap to stop" : "Speak to register"}
+            {thinking ? <Loader2 className="animate-spin" /> : speech.listening ? <MicOff /> : <Mic />}
+            {thinking ? "Understanding…" : speech.listening ? "Listening… tap to stop" : "Speak to register"}
           </Button>
           <div className="flex items-center gap-1 self-start sm:self-auto" role="group" aria-label="Voice language">
             {LANGS.map((l) => (
@@ -207,7 +260,40 @@ export function QuickAddPatient({ canCheckIn = true, canBook = true }: { canChec
           </p>
         </div>
       ) : speech.support === "no-https" ? (
-        <p className="text-xs text-muted-foreground">Voice registration needs a secure (https) page. It works on the live site and on this computer at localhost.</p>
+        <div className="rounded-lg border border-dashed p-3 text-xs">
+          <p className="flex items-center gap-2 text-sm font-medium">
+            <MicOff className="size-4" /> Microphone needs a secure page
+          </p>
+          <p className="mt-1 text-muted-foreground">
+            Browsers allow the mic only on https pages. On the live site it works by itself. To test on this phone now (Chrome):
+          </p>
+          <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-muted-foreground">
+            <li>
+              Open <code className="rounded bg-muted px-1">chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>
+            </li>
+            <li>
+              Set it to <strong>Enabled</strong> and type{" "}
+              <button type="button" onClick={copyOrigin} className="rounded bg-muted px-1 font-mono underline">
+                {typeof window === "undefined" ? "" : window.location.origin}
+              </button>{" "}
+              in the box{copied ? " (copied)" : ""}
+            </li>
+            <li>Tap Relaunch, come back here and tap the mic. Chrome will ask; tap Allow.</li>
+          </ol>
+        </div>
+      ) : null}
+
+      {speech.support === "yes" && speech.mic === "denied" ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <p className="font-medium">Microphone is blocked for this site</p>
+          <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+            <li>Tap the lock / settings icon at the left of the address bar.</li>
+            <li>Open Permissions (or Site settings) and set Microphone to Allow.</li>
+            <li>Refresh this page, then tap Speak to register.</li>
+          </ol>
+        </div>
+      ) : speech.support === "yes" && speech.mic !== "granted" && !speech.listening ? (
+        <p className="text-xs text-muted-foreground">The first time, the browser asks to use the microphone. Tap Allow.</p>
       ) : null}
 
       {heard || voiceNote || speech.error ? (

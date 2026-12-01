@@ -7,6 +7,7 @@
 export type PlanId = "BASIC" | "PRO" | "PRO_MAX";
 
 export type Feature =
+  | "aiVoice"
   | "onlineConsult"
   | "doctorEscalation"
   | "reports"
@@ -32,6 +33,10 @@ export const CORE_FEATURES = [
 ] as const;
 
 export const FEATURES: Record<Feature, { label: string; description: string; comingSoon?: boolean }> = {
+  aiVoice: {
+    label: "Smart voice registration (Gemini AI)",
+    description: "Gemini understands free-form Hindi / Hinglish when registering by voice. What is spoken (name, age, mobile) is sent to Google AI",
+  },
   onlineConsult: { label: "Online consultations", description: "Audio, video or chat visits with meeting links" },
   doctorEscalation: { label: "Doctor answers on WhatsApp", description: "Patients' medical questions routed privately to their doctor" },
   reports: { label: "Reports and analytics", description: "Revenue, payments, appointments and no-show rate" },
@@ -59,7 +64,7 @@ export const PLANS: Plan[] = [
     tagline: "Everything a single-doctor clinic needs, with WhatsApp built in.",
     price: null,
     doctorLimit: 1,
-    features: [],
+    features: ["aiVoice"],
   },
   {
     id: "PRO",
@@ -67,7 +72,7 @@ export const PLANS: Plan[] = [
     tagline: "For growing clinics: online visits, doctor answers and reports.",
     price: null,
     doctorLimit: 5,
-    features: ["onlineConsult", "doctorEscalation", "reports", "feedback"],
+    features: ["aiVoice", "onlineConsult", "doctorEscalation", "reports", "feedback"],
     recommended: true,
   },
   {
@@ -76,7 +81,7 @@ export const PLANS: Plan[] = [
     tagline: "Multi-doctor clinics that want full control and lab tests.",
     price: null,
     doctorLimit: null,
-    features: ["onlineConsult", "doctorEscalation", "reports", "feedback", "auditLog", "notificationSettings", "labTests"],
+    features: ["aiVoice", "onlineConsult", "doctorEscalation", "reports", "feedback", "auditLog", "notificationSettings", "labTests"],
   },
 ];
 

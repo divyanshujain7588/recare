@@ -14,7 +14,7 @@ import { expectAppError, makeClinic, makePatient, resetDb, startVisit } from "./
 describe("plan definitions", () => {
   it("has three plans with WhatsApp in all and increasing features", () => {
     expect(PLANS.map((p) => p.id)).toEqual(["BASIC", "PRO", "PRO_MAX"]);
-    expect(getPlan("BASIC").features).toEqual([]);
+    expect(getPlan("BASIC").features).toEqual(["aiVoice"]); // smart voice is in every plan (off until switched on)
     for (const f of getPlan("PRO").features) expect(getPlan("PRO_MAX").features).toContain(f);
     expect(hasFeature("PRO", "reports")).toBe(true);
     expect(hasFeature("BASIC", "reports")).toBe(false);

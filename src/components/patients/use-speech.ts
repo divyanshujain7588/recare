@@ -38,12 +38,15 @@ const ERRORS: Record<string, string> = {
 };
 
 export type SpeechSupport = "unknown" | "yes" | "no-browser" | "no-https";
+/** Microphone permission as the browser reports it ("prompt" = it will ask when we request it). */
+export type MicPermission = "unknown" | "prompt" | "granted" | "denied";
 
 export function useSpeech(onFinal: (text: string) => void) {
   const [support, setSupport] = useState<SpeechSupport>("unknown");
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [mic, setMic] = useState<MicPermission>("unknown");
   const rec = useRef<Recognition | null>(null);
   const callback = useRef(onFinal);
 
@@ -54,7 +57,36 @@ export function useSpeech(onFinal: (text: string) => void) {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- browser capability, known only after hydration
     setSupport(!recognitionCtor() ? "no-browser" : window.isSecureContext ? "yes" : "no-https");
-    return () => rec.current?.abort();
+    // Follow the mic permission so the page can show "Allow microphone" or how to unblock it.
+    let status: PermissionStatus | null = null;
+    navigator.permissions
+      ?.query({ name: "microphone" as PermissionName })
+      .then((st) => {
+        status = st;
+        setMic(st.state as MicPermission);
+        st.onchange = () => setMic(st.state as MicPermission);
+      })
+      .catch(() => setMic("unknown"));
+    return () => {
+      rec.current?.abort();
+      if (status) status.onchange = null;
+    };
+  }, []);
+
+  /** Shows the browser's own "Allow microphone?" popup. Returns true once allowed. */
+  const requestMic = useCallback(async () => {
+    if (!navigator.mediaDevices?.getUserMedia) return false;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((t) => t.stop());
+      setMic("granted");
+      setError(null);
+      return true;
+    } catch {
+      setMic("denied");
+      setError(ERRORS["not-allowed"]!);
+      return false;
+    }
   }, []);
 
   const start = useCallback((lang: string) => {
@@ -81,6 +113,7 @@ export function useSpeech(onFinal: (text: string) => void) {
       }
     };
     r.onerror = (e) => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") setMic("denied");
       if (e.error !== "aborted") setError(ERRORS[e.error] ?? "Voice input stopped. Tap the mic to try again.");
     };
     r.onend = () => {
@@ -99,5 +132,5 @@ export function useSpeech(onFinal: (text: string) => void) {
 
   const stop = useCallback(() => rec.current?.stop(), []);
 
-  return { support, listening, interim, error, start, stop };
+  return { support, mic, listening, interim, error, start, stop, requestMic };
 }

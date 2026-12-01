@@ -13,6 +13,8 @@ import * as patients from "@/server/services/patients";
 import * as queue from "@/server/services/queue";
 import * as settings from "@/server/services/settings";
 import { toResult } from "./result";
+import { assertFeature } from "@/server/services/plan";
+import { understandWithGemini } from "@/server/ai/gemini-patient";
 
 // Every action: 1) authenticates and checks the permission, 2) validates input with zod
 // inside the service, 3) runs the service scoped to the actor's clinic, 4) revalidates views.
@@ -37,6 +39,22 @@ export async function updatePatientAction(patientId: unknown, input: unknown) {
     refreshClinic();
     return patient;
   }, "Patient details updated");
+}
+
+/**
+ * Voice registration fallback: Gemini reads a spoken sentence the keyword parser could not fully understand.
+ * Only fills the form (nothing is saved here). Needs the "Smart voice" extra switched on and GEMINI_API_KEY set.
+ */
+export async function understandSpeechAction(transcript: unknown) {
+  return toResult(async () => {
+    const actor = await requireActor("patient.create");
+    await assertFeature(actor.clinicId, "aiVoice");
+    const text = z.string().trim().min(2).max(500).parse(transcript);
+    const fields = await understandWithGemini(text);
+    // Audit that patient details went to the AI service, without storing what was said.
+    await audit(db, actor, "ai.voiceRegister", "Patient", null, { ok: !!fields });
+    return fields;
+  });
 }
 
 export async function searchPatientsAction(q: unknown) {

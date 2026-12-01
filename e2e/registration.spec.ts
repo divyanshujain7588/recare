@@ -6,6 +6,7 @@ import { e2eDb, signedIn } from "./helpers";
  * replaced by a fake that "hears" one sentence. Everything after that (parsing, filling, saving) is the real app.
  */
 const fakeSpeech = (sentence: string) => `
+  navigator.mediaDevices.getUserMedia = async () => ({ getTracks: () => [] });
   window.SpeechRecognition = window.webkitSpeechRecognition = class {
     start() {
       setTimeout(() => {
