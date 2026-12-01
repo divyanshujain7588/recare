@@ -4,6 +4,7 @@ import { can } from "@/lib/auth/permissions";
 import { listDoctors } from "@/server/services/appointments";
 import { getTodayQueue } from "@/server/services/queue";
 import { formatDateKey } from "@/lib/time";
+import { db } from "@/lib/db";
 import { PageHeader } from "@/components/shared/page-header";
 import { QueueBoard } from "@/components/queue/queue-board";
 
@@ -16,6 +17,11 @@ export default async function QueuePage({ searchParams }: PageProps<"/clinic/que
   const requested = typeof sp.doctorId === "string" ? sp.doctorId : null;
   const doctorId = requested && doctors.some((d) => d.id === requested) ? requested : null;
   const queue = await getTodayQueue(actor, { doctorId: doctorId ?? undefined });
+  // "Check in now" right after registering a patient: preselect them in the walk-in form (scoped to this clinic).
+  const patientId = typeof sp.patientId === "string" ? sp.patientId : null;
+  const initialPatient = patientId
+    ? await db.patient.findFirst({ where: { id: patientId, clinicId: actor.clinicId }, select: { id: true, patientCode: true, fullName: true, mobile: true } })
+    : null;
 
   return (
     <>
@@ -32,6 +38,7 @@ export default async function QueuePage({ searchParams }: PageProps<"/clinic/que
         }))}
         doctorId={doctorId}
         canManage={can(actor.role, "queue.manage")}
+        initialPatient={initialPatient}
       />
     </>
   );

@@ -50,6 +50,11 @@ Google sign-in appears on the login page once `GOOGLE_CLIENT_ID` / `GOOGLE_CLIEN
 Built for **small clinics**. Three things come first:
 1. **Easy patient register:** a register-book style list that replaces the Excel sheet. Add a patient in one line
    (name, mobile, age, M/F/O, Enter). Each row shows last visit, next follow-up and any bill due, with **Book** and **Collect** buttons.
+   **Voice registration:** tap **Speak to register** and say it all at once, in English or Hindi, e.g. *"Ramesh Kumar, 45 years,
+   male, mobile 98765 43210, save"*. The fields fill in, and "save" registers the patient. It uses the browser's own speech
+   recognition (Chrome / Edge, no paid API; Chrome sends the audio to Google's speech service), needs https or localhost, and the parser
+   is plain keyword rules (`src/lib/voice-patient.ts`). After saving: **Check in now** or **Book** in one tap; a number already in use
+   shows who has it (family members can share one).
 2. **Bill made on the spot:** when the doctor completes the visit, the bill (doctor's fee) is created automatically and sent on WhatsApp.
    Reception only taps **Collect ₹…** on the dashboard or register.
 3. **Follow-up messages on WhatsApp:** a thank-you right after the visit, and a reminder **2 days before** the follow-up date.

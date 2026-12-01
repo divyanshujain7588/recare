@@ -36,6 +36,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { QueueStatusBadge, AppointmentTypeLabel } from "@/components/shared/status-badge";
 import type { DoctorOption } from "@/components/appointments/types";
 import { WalkInDialog } from "./walk-in-dialog";
+import type { PickedPatient } from "@/components/appointments/patient-picker";
 
 type PendingCheckIn = {
   id: string;
@@ -71,12 +72,14 @@ export function QueueBoard({
   doctors,
   doctorId,
   canManage,
+  initialPatient = null,
 }: {
   entries: QueueEntryItem[];
   pendingCheckIns: PendingCheckIn[];
   doctors: DoctorOption[];
   doctorId: string | null;
   canManage: boolean;
+  initialPatient?: PickedPatient | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -372,7 +375,7 @@ export function QueueBoard({
         </div>
       </div>
 
-      {canManage ? <WalkInDialog open={walkInOpen} onOpenChange={setWalkInOpen} doctors={doctors} /> : null}
+      {canManage ? <WalkInDialog open={walkInOpen} onOpenChange={setWalkInOpen} doctors={doctors} initialPatient={initialPatient} /> : null}
     </>
   );
 }

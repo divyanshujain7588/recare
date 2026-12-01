@@ -8,6 +8,10 @@ ReCare is sold to small clinics, so the app is simple by default and built aroun
 
 - **Easy patient register** (`/clinic/patients`): one-line add (name, mobile, age, M/F/O), a register-style table on laptop and cards
   on phone, with last visit, next follow-up and bill due on every row, plus **Book** and **Collect ₹…** buttons.
+- **Voice registration** (`quick-add-patient.tsx`, `use-speech.ts`, `src/lib/voice-patient.ts`): one sentence in English, Hinglish or
+  Hindi fills name, age, gender and mobile; "save" / "सेव करो" registers. Fields missing are named; nothing is saved without all four.
+  Next step after saving (check in now with the patient preselected, or book). Same-number warning. Tested with a fake speech engine in
+  `e2e/registration.spec.ts` and 7 parser unit tests.
 - **Bill made on the spot:** completing a consultation creates the invoice with the doctor's fee (`autoBillVisit`) and sends it on
   WhatsApp. Reception collects from the dashboard or the register. Doctors with no fee are billed by hand as before.
 - **Follow-up messages:** thank-you right after the visit; follow-up reminder **2 days before** the date (`FOLLOW_UP_DAYS_BEFORE`),

@@ -88,9 +88,9 @@ export default async function PatientsPage({ searchParams }: PageProps<"/clinic/
       {canCreate ? (
         <Card className="mb-4 py-4">
           <CardContent className="px-4">
-            <QuickAddPatient />
+            <QuickAddPatient canCheckIn={can(actor.role, "queue.manage")} canBook={canBook} />
             <p className="mt-2 text-xs text-muted-foreground">
-              Patient ID is made automatically and WhatsApp updates are on. Need address or email? Use “Register patient”.
+              Type one line, or tap “Speak to register” and say everything at once. Patient ID is automatic and WhatsApp updates are on.
             </p>
           </CardContent>
         </Card>

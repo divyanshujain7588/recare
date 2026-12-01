@@ -1,100 +1,345 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2, Plus } from "lucide-react";
+import { CalendarPlus, CheckCircle2, ListPlus, Loader2, Mic, MicOff, Plus, Users, X } from "lucide-react";
 import { toast } from "sonner";
-import { createPatientAction } from "@/server/actions/clinic";
+import { createPatientAction, searchPatientsAction } from "@/server/actions/clinic";
+import { isSaveCommand, parseSpokenPatient, stripSaveCommand } from "@/lib/voice-patient";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useSpeech } from "./use-speech";
 
 type Gender = "MALE" | "FEMALE" | "OTHER";
-const EMPTY = { fullName: "", mobile: "", ageYears: "", gender: "" as Gender | "" };
+type Values = { fullName: string; mobile: string; ageYears: string; gender: Gender | "" };
+const EMPTY: Values = { fullName: "", mobile: "", ageYears: "", gender: "" };
+const GENDER_LABEL = { MALE: "Male", FEMALE: "Female", OTHER: "Other" } as const;
+
+const LANGS = [
+  { id: "en-IN", label: "English", example: "“Ramesh Kumar, 45 years, male, mobile 98765 43210, save”" },
+  { id: "hi-IN", label: "हिंदी", example: "“नाम रमेश कुमार, उम्र 45 साल, पुरुष, मोबाइल 98765 43210, सेव करो”" },
+] as const;
+const LANG_KEY = "recare.voiceLang";
+
+const missingOf = (v: Values) =>
+  [!v.fullName.trim() && "name", !v.mobile.trim() && "mobile", !v.ageYears && "age", !v.gender && "gender"].filter(Boolean) as string[];
+
+const titleCase = (s: string) => s.replace(/\s+/g, " ").trim().replace(/(^|\s)([a-z])/g, (_, sp: string, c: string) => sp + c.toUpperCase());
 
 /**
- * One-line registration, like writing a row in an Excel sheet or register book:
- * name, mobile, age, gender, Enter. The patient ID is made automatically. WhatsApp is on by default.
+ * One-line registration, like writing a row in the register book, or the whole thing by voice:
+ * "Ramesh Kumar, 45 years, male, mobile 98765 43210, save". Patient ID is automatic, WhatsApp is on.
+ * After saving, the next step (check in now / book) is one tap.
  */
-export function QuickAddPatient() {
+export function QuickAddPatient({ canCheckIn = true, canBook = true }: { canCheckIn?: boolean; canBook?: boolean }) {
   const router = useRouter();
+  const params = useSearchParams();
   const nameRef = useRef<HTMLInputElement>(null);
-  const [v, setV] = useState(EMPTY);
+  const [v, setV] = useState<Values>(EMPTY);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, startTransition] = useTransition();
-  const params = useSearchParams();
+  const [added, setAdded] = useState<{ id: string; fullName: string; patientCode: string } | null>(null);
+  const [sameMobile, setSameMobile] = useState<{ id: string; fullName: string; patientCode: string }[]>([]);
+  const [lang, setLang] = useState<(typeof LANGS)[number]["id"]>("en-IN");
+  const [heard, setHeard] = useState<string | null>(null);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const relistened = useRef(false);
+  const startRef = useRef<(() => void) | null>(null);
+  const current = useRef(v);
+  useEffect(() => {
+    current.current = v;
+  }, [v]);
 
   // Opened from the phone "+" menu (?add=1): jump straight to the name field.
   useEffect(() => {
     if (params.get("add") === "1") nameRef.current?.focus();
   }, [params]);
 
-  const set = (k: keyof typeof EMPTY, value: string) => {
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(LANG_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- restore a per-device preference after hydration
+      if (saved === "hi-IN" || saved === "en-IN") setLang(saved);
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+
+  // Family members often share a number: show who already uses it (a warning, not a block).
+  const digits = v.mobile.replace(/\D/g, "").slice(-10);
+  useEffect(() => {
+    if (!/^[6-9]\d{9}$/.test(digits)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clear stale matches when the number changes
+      setSameMobile([]);
+      return;
+    }
+    let live = true;
+    const t = setTimeout(async () => {
+      const res = await searchPatientsAction(digits);
+      if (live && res.ok) setSameMobile(res.data.filter((p) => p.mobile === digits));
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [digits]);
+
+  const save = useCallback(
+    (values: Values) => {
+      const local: Record<string, string> = {};
+      if (!values.gender) local.gender = "Pick M, F or O";
+      if (values.ageYears === "") local.ageYears = "Age";
+      startTransition(async () => {
+        const res = await createPatientAction({
+          fullName: titleCase(values.fullName),
+          mobile: values.mobile,
+          gender: values.gender || undefined,
+          ageMode: "age",
+          ageYears: values.ageYears === "" ? undefined : Number(values.ageYears),
+          whatsappConsent: true,
+        });
+        if (!res.ok) {
+          setErrors({ ...local, ...(res.fieldErrors ?? {}) });
+          toast.error(res.error);
+          return;
+        }
+        toast.success(`${res.data.fullName} added`, { description: `Patient ID ${res.data.patientCode}` });
+        setAdded(res.data);
+        setV(EMPTY);
+        setErrors({});
+        setHeard(null);
+        setVoiceNote(null);
+        router.refresh();
+      });
+    },
+    [router],
+  );
+
+  const onSpeech = useCallback(
+    (text: string) => {
+      const wantsSave = isSaveCommand(text);
+      const parsed = parseSpokenPatient(stripSaveCommand(text));
+      const prev = current.current;
+      const next: Values = {
+        fullName: parsed.fullName ?? prev.fullName,
+        mobile: parsed.mobile ?? prev.mobile,
+        ageYears: parsed.ageYears !== undefined ? String(parsed.ageYears) : prev.ageYears,
+        gender: parsed.gender ?? prev.gender,
+      };
+      const missing = missingOf(next);
+      current.current = next;
+      setV(next);
+      setHeard(text);
+      setAdded(null);
+      setErrors({});
+      if (wantsSave && !missing.length) {
+        setVoiceNote(null);
+        save(next);
+      } else if (missing.length) {
+        setVoiceNote(`Still need: ${missing.join(", ")}. Tap the mic and say ${missing.length === 1 ? "it" : "them"}.`);
+      } else {
+        setVoiceNote("All filled. Check, then say “save” or tap Add patient.");
+        // Hands-free: listen once more for "save".
+        if (!relistened.current) {
+          relistened.current = true;
+          setTimeout(() => startRef.current?.(), 250);
+        }
+      }
+    },
+    [save],
+  );
+
+  const speech = useSpeech(onSpeech);
+  useEffect(() => {
+    startRef.current = () => speech.start(lang);
+  }, [speech, lang]);
+
+  const set = (k: keyof Values, value: string) => {
     setV((s) => ({ ...s, [k]: value }));
     setErrors((e) => ({ ...e, [k]: "" }));
+    setAdded(null);
   };
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const local: Record<string, string> = {};
-    if (!v.gender) local.gender = "Pick M, F or O";
-    if (v.ageYears === "") local.ageYears = "Age";
-    startTransition(async () => {
-      const res = await createPatientAction({
-        fullName: v.fullName,
-        mobile: v.mobile,
-        gender: v.gender || undefined,
-        ageMode: "age",
-        ageYears: v.ageYears === "" ? undefined : Number(v.ageYears),
-        whatsappConsent: true,
-      });
-      if (!res.ok) {
-        setErrors({ ...local, ...(res.fieldErrors ?? {}) });
-        toast.error(res.error);
-        return;
-      }
-      toast.success(`${res.data.fullName} added`, { description: `Patient ID ${res.data.patientCode}` });
-      setV(EMPTY);
-      setErrors({});
-      router.refresh();
-      nameRef.current?.focus();
-    });
+  const toggleMic = () => {
+    if (speech.listening) return speech.stop();
+    relistened.current = false;
+    setVoiceNote(null);
+    speech.start(lang);
+  };
+
+  const chooseLang = (id: (typeof LANGS)[number]["id"]) => {
+    setLang(id);
+    try {
+      window.localStorage.setItem(LANG_KEY, id);
+    } catch {
+      /* ignore */
+    }
   };
 
   const field = (k: string) => cn(errors[k] && "border-destructive focus-visible:ring-destructive/30");
+  const example = LANGS.find((l) => l.id === lang)!.example;
 
   return (
-    <form onSubmit={submit} noValidate className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_5rem_auto_auto] sm:items-start" aria-label="Quick add patient">
-      <div className="col-span-2 sm:col-span-1">
-        <Input ref={nameRef} value={v.fullName} onChange={(e) => set("fullName", e.target.value)} placeholder="Patient name" aria-label="Patient name" className={field("fullName")} autoComplete="off" />
-        {errors.fullName ? <p className="mt-1 text-xs text-destructive">{errors.fullName}</p> : null}
-      </div>
-      <div className="col-span-2 sm:col-span-1">
-        <Input value={v.mobile} onChange={(e) => set("mobile", e.target.value)} placeholder="Mobile (10 digits)" aria-label="Mobile" inputMode="numeric" maxLength={14} className={field("mobile")} autoComplete="off" />
-        {errors.mobile ? <p className="mt-1 text-xs text-destructive">{errors.mobile}</p> : null}
-      </div>
-      <div>
-        <Input value={v.ageYears} onChange={(e) => set("ageYears", e.target.value.replace(/\D/g, "").slice(0, 3))} placeholder="Age" aria-label="Age in years" inputMode="numeric" className={field("ageYears")} />
-      </div>
-      <div className="flex gap-1" role="group" aria-label="Gender">
-        {(["MALE", "FEMALE", "OTHER"] as const).map((g) => (
+    <div className="space-y-3">
+      {speech.support === "yes" ? (
+        <div className="flex flex-col gap-2 rounded-lg border border-dashed p-3 sm:flex-row sm:items-center">
           <Button
-            key={g}
             type="button"
-            variant={v.gender === g ? "default" : "outline"}
-            className={cn("w-10 px-0", errors.gender && v.gender !== g && "border-destructive")}
-            aria-pressed={v.gender === g}
-            aria-label={g === "MALE" ? "Male" : g === "FEMALE" ? "Female" : "Other"}
-            onClick={() => set("gender", g)}
+            onClick={toggleMic}
+            variant={speech.listening ? "destructive" : "secondary"}
+            className={cn("h-11 gap-2 sm:h-9", speech.listening && "animate-pulse")}
+            aria-pressed={speech.listening}
           >
-            {g[0]}
+            {speech.listening ? <MicOff /> : <Mic />}
+            {speech.listening ? "Listening… tap to stop" : "Speak to register"}
           </Button>
-        ))}
-      </div>
-      <Button type="submit" disabled={pending} className="col-span-2 sm:col-span-1">
-        {pending ? <Loader2 className="animate-spin" /> : <Plus />}
-        Add patient
-      </Button>
-    </form>
+          <div className="flex items-center gap-1 self-start sm:self-auto" role="group" aria-label="Voice language">
+            {LANGS.map((l) => (
+              <Button key={l.id} type="button" size="sm" variant={lang === l.id ? "default" : "ghost"} aria-pressed={lang === l.id} onClick={() => chooseLang(l.id)}>
+                {l.label}
+              </Button>
+            ))}
+          </div>
+          <p className="min-w-0 text-xs text-muted-foreground sm:flex-1">
+            {speech.interim ? <span className="text-foreground italic">{speech.interim}…</span> : <>Say: {example}</>}
+          </p>
+        </div>
+      ) : speech.support === "no-https" ? (
+        <p className="text-xs text-muted-foreground">Voice registration needs a secure (https) page. It works on the live site and on this computer at localhost.</p>
+      ) : null}
+
+      {heard || voiceNote || speech.error ? (
+        <div className="flex items-start gap-2 rounded-md bg-muted/60 px-3 py-2 text-xs">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            {heard ? (
+              <p>
+                <span className="text-muted-foreground">Heard: </span>“{heard}”
+              </p>
+            ) : null}
+            {voiceNote ? <p className="font-medium">{voiceNote}</p> : null}
+            {speech.error ? <p className="text-destructive">{speech.error}</p> : null}
+          </div>
+          <button type="button" onClick={() => { setHeard(null); setVoiceNote(null); }} aria-label="Dismiss" className="text-muted-foreground hover:text-foreground">
+            <X className="size-3.5" />
+          </button>
+        </div>
+      ) : null}
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          save(v);
+        }}
+        noValidate
+        className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_5rem_auto_auto] sm:items-start"
+        aria-label="Quick add patient"
+      >
+        <div className="col-span-2 sm:col-span-1">
+          <Input
+            ref={nameRef}
+            value={v.fullName}
+            onChange={(e) => set("fullName", e.target.value)}
+            onBlur={() => v.fullName && set("fullName", titleCase(v.fullName))}
+            placeholder="Patient name"
+            aria-label="Patient name"
+            className={field("fullName")}
+            autoComplete="off"
+            autoCapitalize="words"
+          />
+          {errors.fullName ? <p className="mt-1 text-xs text-destructive">{errors.fullName}</p> : null}
+        </div>
+        <div className="col-span-2 sm:col-span-1">
+          <Input
+            value={v.mobile}
+            onChange={(e) => set("mobile", e.target.value.replace(/[^\d+\s-]/g, ""))}
+            placeholder="Mobile (10 digits)"
+            aria-label="Mobile"
+            type="tel"
+            inputMode="numeric"
+            maxLength={14}
+            className={field("mobile")}
+            autoComplete="off"
+          />
+          {errors.mobile ? <p className="mt-1 text-xs text-destructive">{errors.mobile}</p> : null}
+        </div>
+        <div>
+          <Input
+            value={v.ageYears}
+            onChange={(e) => set("ageYears", e.target.value.replace(/\D/g, "").slice(0, 3))}
+            placeholder="Age"
+            aria-label="Age in years"
+            inputMode="numeric"
+            className={field("ageYears")}
+          />
+        </div>
+        <div className="flex gap-1" role="group" aria-label="Gender">
+          {(["MALE", "FEMALE", "OTHER"] as const).map((g) => (
+            <Button
+              key={g}
+              type="button"
+              variant={v.gender === g ? "default" : "outline"}
+              className={cn("w-10 flex-1 px-0 sm:flex-none", errors.gender && v.gender !== g && "border-destructive")}
+              aria-pressed={v.gender === g}
+              aria-label={GENDER_LABEL[g]}
+              onClick={() => set("gender", g)}
+            >
+              {g[0]}
+            </Button>
+          ))}
+        </div>
+        <Button type="submit" disabled={pending} className="col-span-2 h-11 sm:col-span-1 sm:h-9">
+          {pending ? <Loader2 className="animate-spin" /> : <Plus />}
+          Add patient
+        </Button>
+      </form>
+
+      {sameMobile.length ? (
+        <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <Users className="mt-0.5 size-3.5 shrink-0" />
+          <p>
+            This number is already used by{" "}
+            {sameMobile.map((p, i) => (
+              <span key={p.id}>
+                {i ? ", " : ""}
+                <Link href={`/clinic/patients/${p.id}`} className="font-medium underline">
+                  {p.fullName}
+                </Link>{" "}
+                ({p.patientCode})
+              </span>
+            ))}
+            . Family members can share a number; add only if this is a different person.
+          </p>
+        </div>
+      ) : null}
+
+      {added ? (
+        <div className="flex flex-col gap-2 rounded-lg border border-green-200 bg-green-50 p-3 sm:flex-row sm:items-center" role="status">
+          <p className="flex min-w-0 items-center gap-2 text-sm text-green-900 sm:flex-1">
+            <CheckCircle2 className="size-4 shrink-0" />
+            <span className="truncate">
+              <strong>{added.fullName}</strong> added · {added.patientCode}
+            </span>
+          </p>
+          <div className="grid grid-cols-2 gap-2 sm:flex">
+            {canCheckIn ? (
+              <Button asChild size="sm">
+                <Link href={`/clinic/queue?walkin=1&patientId=${added.id}`}>
+                  <ListPlus /> Check in now
+                </Link>
+              </Button>
+            ) : null}
+            {canBook ? (
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/clinic/appointments?new=1&patientId=${added.id}`}>
+                  <CalendarPlus /> Book
+                </Link>
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }

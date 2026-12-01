@@ -1,0 +1,62 @@
+import { expect, test } from "@playwright/test";
+import { e2eDb, signedIn } from "./helpers";
+
+/**
+ * Voice registration. A real microphone is not available in tests, so the browser's speech recognition is
+ * replaced by a fake that "hears" one sentence. Everything after that (parsing, filling, saving) is the real app.
+ */
+const fakeSpeech = (sentence: string) => `
+  window.SpeechRecognition = window.webkitSpeechRecognition = class {
+    start() {
+      setTimeout(() => {
+        this.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: ${JSON.stringify(sentence)} } }] });
+        this.onend?.();
+      }, 50);
+    }
+    stop() { this.onend?.(); }
+    abort() {}
+  };
+`;
+
+test("reception registers a patient by voice and checks them in", async ({ browser }) => {
+  const page = await signedIn(browser, "reception");
+  await page.addInitScript(fakeSpeech("Neha Kapoor 34 years female mobile 98111 22233 save"));
+  await page.goto("/clinic/patients");
+
+  await page.getByRole("button", { name: "Speak to register" }).click();
+  const added = page.getByRole("status").filter({ hasText: "Neha Kapoor added" });
+  await expect(added).toBeVisible();
+  await expect(page.getByText(/Heard: .*Neha Kapoor/)).toHaveCount(0); // cleared after saving
+
+  const db = e2eDb();
+  try {
+    const p = await db.patient.findFirstOrThrow({ where: { fullName: "Neha Kapoor" } });
+    expect(p).toMatchObject({ mobile: "9811122233", gender: "FEMALE", whatsappConsent: true });
+  } finally {
+    await db.$disconnect();
+  }
+
+  // Next step is one tap: the walk-in form opens with her already picked.
+  await added.getByRole("link", { name: "Check in now" }).click();
+  await expect(page.getByRole("dialog", { name: "Walk-in check-in" }).getByText("Neha Kapoor")).toBeVisible();
+});
+
+test("voice fills what it heard and asks for the rest", async ({ browser }) => {
+  const page = await signedIn(browser, "reception");
+  await page.addInitScript(fakeSpeech("naam Arjun Mehta umar 61 saal"));
+  await page.goto("/clinic/patients");
+  await page.getByRole("button", { name: "Speak to register" }).click();
+  await expect(page.getByLabel("Patient name")).toHaveValue("Arjun Mehta");
+  await expect(page.getByLabel("Age in years")).toHaveValue("61");
+  await expect(page.getByText("Still need: mobile, gender.")).toBeVisible();
+});
+
+test("typing a number already in use shows who has it", async ({ browser }) => {
+  const db = e2eDb();
+  const existing = await db.patient.findFirstOrThrow({ select: { fullName: true, mobile: true } });
+  await db.$disconnect();
+  const page = await signedIn(browser, "reception");
+  await page.goto("/clinic/patients");
+  await page.getByLabel("Mobile").fill(existing.mobile);
+  await expect(page.getByText(/This number is already used by/)).toContainText(existing.fullName);
+});

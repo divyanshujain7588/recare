@@ -18,10 +18,12 @@ export function WalkInDialog({
   open,
   onOpenChange,
   doctors,
+  initialPatient = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   doctors: DoctorOption[];
+  initialPatient?: PickedPatient | null;
 }) {
   const router = useRouter();
   const [patient, setPatient] = useState<PickedPatient | null>(null);
@@ -35,11 +37,13 @@ export function WalkInDialog({
   useEffect(() => {
     if (!open) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the form each time the dialog opens
-    setPatient(null);
-    setDoctorId("");
+    setPatient(initialPatient);
+    // Most small clinics have one doctor: pick them so check-in is one tap.
+    setDoctorId(doctors.length === 1 ? doctors[0]!.id : "");
     setReason("");
     setErrors({});
     setFormError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the dialog opens
   }, [open]);
 
   const submit = (e: React.FormEvent) => {
