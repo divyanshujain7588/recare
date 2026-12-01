@@ -115,6 +115,15 @@ describe("voice registration: fillers and register fields", () => {
     expect(parseSpokenPatient("weight 1 hundred 5 kg", T).weightKg).toBe(105);
   });
 
+  it("does not confuse 'dobara aaye hain' (repeat visit) with the follow-up", () => {
+    expect(parseSpokenPatient("Divyanshu 28 male dobara aaye hain follow up 2 din baad save karo", T)).toMatchObject({
+      fullName: "Divyanshu",
+      visitType: "REPEAT",
+      followUpDate: "2026-12-03",
+    });
+    expect(parseSpokenPatient("Ramesh dobara aana 10 din baad", T).followUpDate).toBe("2026-12-11");
+  });
+
   it("reads one long sentence with every field and does not mix numbers up", () => {
     expect(
       parseSpokenPatient("start naam Ramesh Kumar umar 45 saal male mobile 98765 43210 height 170 cm weight 68 kg second visit follow up 7 din baad save", T),

@@ -120,7 +120,7 @@ const CUT = " ¦ ";
 
 const NUM = String.raw`(\d+(?:\.\d+)?)`;
 const COUNT = String.raw`(\d{1,3}|[a-zऀ-ॿ]+)`;
-const FU_KEY = String.raw`(?:follow[\s-]?up|followup|next visit|next date|agli baar|agli bar|agla visit|dobara (?:aana|aao|aaye|bulao)|फॉलो ?अप|फॉलोअप|अगली बार)`;
+const FU_KEY = String.raw`(?:follow[\s-]?up|followup|next visit|next date|agli baar|agli bar|agla visit|dobara (?:aana|aao|bulao|dikhana)|फॉलो ?अप|फॉलोअप|अगली बार)`;
 
 function feetToCm(feet: number, inches: number) {
   return Math.round(feet * 30.48 + inches * 2.54);
@@ -188,13 +188,15 @@ export function parseSpokenPatient(transcript: string, today: string = toDateKey
   };
 
   // Follow-up first (it can contain numbers and words like "dobara").
-  const fu = text.match(new RegExp(String.raw`(?<=\s)${FU_KEY}\s*(?:date|on|is|hai|ka|ki|के|की|का)?\s*`, "i"));
-  if (fu && fu.index !== undefined) {
+  // Try every "follow up / agli baar …" in the sentence: the first one followed by a date wins.
+  for (const fu of text.matchAll(new RegExp(String.raw`(?<=\s)${FU_KEY}\s*(?:date|on|is|hai|ka|ki|के|की|का)?\s*`, "gi"))) {
+    if (fu.index === undefined) continue;
     const after = text.slice(fu.index + fu[0].length);
     const found = followUpFrom(after, today);
     if (found) {
       out.followUpDate = found.date;
       text = text.slice(0, fu.index) + CUT + after.slice(found.used);
+      break;
     }
   }
 
