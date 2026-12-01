@@ -39,6 +39,8 @@ export default async function ConsultationPage({ params }: PageProps<"/doctor/co
   const c = a.consultation;
   const age = computeAge(p);
   const ageGender = `${age != null ? `${age} yrs` : "Age n/a"} · ${titleCase(p.gender)}`;
+  // Measured at the front desk when registering (or by voice).
+  const deskBody = [p.heightCm ? `Ht ${Math.round(p.heightCm)} cm` : null, p.weightKg ? `Wt ${p.weightKg} kg` : null].filter(Boolean).join(" · ");
   const completed = c?.status === "COMPLETED";
   const prescriptions = c?.prescriptions ?? [];
 
@@ -63,6 +65,10 @@ export default async function ConsultationPage({ params }: PageProps<"/doctor/co
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-3">
             <AppointmentTypeLabel type={a.type} mode={a.onlineMode} />
+            <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
+              {p.visitType === "REPEAT" ? "Repeat visit" : "First visit"}
+            </span>
+            {deskBody ? <span className="text-xs text-muted-foreground">{deskBody}</span> : null}
             {a.reason ? <span className="text-xs text-muted-foreground">Reason: {a.reason}</span> : null}
           </div>
         </div>
@@ -116,7 +122,7 @@ export default async function ConsultationPage({ params }: PageProps<"/doctor/co
                     bloodPressure: c.bloodPressure ?? "",
                     temperatureC: str(c.temperatureC),
                     pulse: str(c.pulse),
-                    weightKg: str(c.weightKg),
+                    weightKg: str(c.weightKg ?? (c.status !== "COMPLETED" ? p.weightKg : null)),
                     diagnosis: c.diagnosis ?? "",
                     clinicalNotes: c.clinicalNotes ?? "",
                     followUpDate: c.followUpDate ?? "",

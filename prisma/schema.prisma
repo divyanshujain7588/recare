@@ -337,6 +337,12 @@ model DoctorLeave {
 
 // ─── Patients ───────────────────────────────────────────────────────────
 
+/// First time at this clinic, or a patient who has been before (e.g. moved over from a paper/Excel register).
+enum PatientVisitType {
+  NEW
+  REPEAT
+}
+
 model Patient {
   id                String    @id @default(cuid())
   clinicId          String
@@ -352,6 +358,12 @@ model Patient {
   whatsappConsent   Boolean   @default(false)
   whatsappConsentAt DateTime?
   whatsappOptOutAt  DateTime? // set when the patient replies STOP; cleared by START
+  // Filled at the front desk (or by voice) when registering: latest height / weight, first or repeat visit,
+  // and a next follow-up date (e.g. carried over from the clinic's old register). Not diagnosis-level data.
+  heightCm          Float?
+  weightKg          Float?
+  visitType         PatientVisitType @default(NEW)
+  nextFollowUpDate  String? // "YYYY-MM-DD"; WhatsApp reminder 2 days before
   createdById       String?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt

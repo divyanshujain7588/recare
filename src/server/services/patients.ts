@@ -26,6 +26,10 @@ export const PATIENT_BASIC_SELECT = {
   whatsappConsent: true,
   whatsappConsentAt: true,
   whatsappOptOutAt: true,
+  heightCm: true,
+  weightKg: true,
+  visitType: true,
+  nextFollowUpDate: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.PatientSelect;
@@ -148,6 +152,16 @@ async function assertNotDuplicate(clinicId: string, fullName: string, mobile: st
   }
 }
 
+/** Height, weight, visit type and next follow-up: only fields that were sent are written (edits keep the rest). */
+function registerFields(input: z.output<typeof patientSchema>) {
+  return {
+    ...(input.heightCm !== undefined ? { heightCm: input.heightCm } : {}),
+    ...(input.weightKg !== undefined ? { weightKg: input.weightKg } : {}),
+    ...(input.visitType ? { visitType: input.visitType } : {}),
+    ...(input.nextFollowUpDate !== undefined ? { nextFollowUpDate: input.nextFollowUpDate } : {}),
+  };
+}
+
 export async function createPatient(actor: ActorContext, raw: unknown) {
   assertCan(actor, "patient.create");
   const input = patientSchema.parse(raw);
@@ -173,6 +187,7 @@ export async function createPatient(actor: ActorContext, raw: unknown) {
         whatsappConsentAt: input.whatsappConsent ? new Date() : null,
         createdById: actorUserId(actor),
         ...ageFields(input),
+        ...registerFields(input),
       },
       select: { id: true, patientCode: true, fullName: true, mobile: true },
     });
@@ -204,6 +219,7 @@ export async function updatePatient(actor: ActorContext, patientId: string, raw:
         whatsappConsent: input.whatsappConsent,
         ...(consentChanged ? { whatsappConsentAt: input.whatsappConsent ? new Date() : null } : {}),
         ...ageFields(input),
+        ...registerFields(input),
       },
       select: { id: true, patientCode: true, fullName: true, mobile: true },
     });

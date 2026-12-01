@@ -74,6 +74,10 @@ export default async function PatientDetailPage({ params }: PageProps<"/clinic/p
                 email: p.email ?? "",
                 address: p.address ?? "",
                 whatsappConsent: p.whatsappConsent,
+                heightCm: p.heightCm != null ? String(p.heightCm) : "",
+                weightKg: p.weightKg != null ? String(p.weightKg) : "",
+                visitType: p.visitType,
+                nextFollowUpDate: p.nextFollowUpDate ?? "",
               }}
             />
           ) : null}

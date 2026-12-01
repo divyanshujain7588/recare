@@ -128,6 +128,17 @@ export const TEMPLATES = {
     buttons: (v) => [{ id: `fu:book:${v.doctorId}:${v.appointmentId}`, title: "Book follow-up" }, menu],
     sample: { doctor: "Dr. Arjun Deshpande", date: "Mon, 7 Dec", doctorId: "demo", appointmentId: "demo" },
   },
+  "followup.reminder": {
+    key: "followup.reminder",
+    type: "FOLLOW_UP",
+    category: "reminders",
+    label: "Follow-up due (date set at the desk)",
+    title: "Follow-up reminder",
+    body: (v) => `Reminder: your follow-up visit at ${v.clinic} is due on ${v.date}. Would you like to book it?`,
+    // One doctor: book straight with them. Several: start the normal booking menu.
+    buttons: (v) => [{ id: v.doctorId ? `fu:book:${v.doctorId}:` : "m:book", title: "Book follow-up" }, menu],
+    sample: { clinic: "Sanjeevani Family Clinic", date: "Mon, 7 Dec", doctorId: "" },
+  },
   "medicine.reminder": {
     key: "medicine.reminder",
     type: "MEDICINE_REMINDER",

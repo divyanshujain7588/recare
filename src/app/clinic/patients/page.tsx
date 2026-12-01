@@ -5,7 +5,7 @@ import { requirePageAccess } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { patientFilterSchema } from "@/lib/validation/schemas";
 import { listPatients, PATIENT_PAGE_SIZE } from "@/server/services/patients";
-import { computeAge, formatDate, formatDateKey } from "@/lib/time";
+import { computeAge, formatDate, formatDateKey, toDateKey } from "@/lib/time";
 import { formatMobile, formatPaise } from "@/lib/format";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -50,6 +50,11 @@ export default async function PatientsPage({ searchParams }: PageProps<"/clinic/
   const from = total === 0 ? 0 : (page - 1) * PATIENT_PAGE_SIZE + 1;
   const to = Math.min(page * PATIENT_PAGE_SIZE, total);
 
+  const today = toDateKey();
+  const nextOf = (a: string | null, b: string | null) => {
+    const d = a && b ? (a < b ? a : b) : (a ?? b);
+    return d ? formatDateKey(d) : null;
+  };
   const view = rows.map((p) => {
     const age = computeAge(p);
     const due = p.invoices.reduce((sum, i) => sum + i.total - i.amountPaid, 0);
@@ -60,7 +65,10 @@ export default async function PatientsPage({ searchParams }: PageProps<"/clinic/
       mobile: formatMobile(p.mobile),
       ageSex: `${age != null ? age : "—"} / ${GENDER_SHORT[p.gender]}`,
       lastVisit: p.appointments[0] ? formatDate(p.appointments[0].startsAt) : null,
-      followUp: p.consultations[0]?.followUpDate ? formatDateKey(p.consultations[0].followUpDate) : null,
+      // Earliest upcoming follow-up: set by the doctor at a visit, or entered at the desk.
+      followUp: nextOf(p.consultations[0]?.followUpDate ?? null, p.nextFollowUpDate && p.nextFollowUpDate >= today ? p.nextFollowUpDate : null),
+      body: [p.heightCm ? `${Math.round(p.heightCm)} cm` : null, p.weightKg ? `${p.weightKg} kg` : null].filter(Boolean).join(" · ") || null,
+      repeat: p.visitType === "REPEAT",
       due,
       dueInvoiceId: p.invoices[0]?.id ?? null,
     };
@@ -113,6 +121,7 @@ export default async function PatientsPage({ searchParams }: PageProps<"/clinic/
                   <TableHead>Name</TableHead>
                   <TableHead>Mobile</TableHead>
                   <TableHead>Age / Sex</TableHead>
+                  <TableHead>Ht / Wt</TableHead>
                   <TableHead>Last visit</TableHead>
                   <TableHead>Next follow-up</TableHead>
                   <TableHead className="text-right">Bill due</TableHead>
@@ -129,9 +138,11 @@ export default async function PatientsPage({ searchParams }: PageProps<"/clinic/
                       <Link href={`/clinic/patients/${r.id}`} className="font-medium hover:text-primary hover:underline">
                         {r.name}
                       </Link>
+                      {r.repeat ? <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">Repeat</span> : null}
                     </TableCell>
                     <TableCell className="whitespace-nowrap tabular-nums">{r.mobile}</TableCell>
                     <TableCell className="tabular-nums">{r.ageSex}</TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums">{r.body ?? "—"}</TableCell>
                     <TableCell className="text-muted-foreground">{r.lastVisit ?? "—"}</TableCell>
                     <TableCell className={r.followUp ? "font-medium text-primary" : "text-muted-foreground"}>{r.followUp ?? "—"}</TableCell>
                     <TableCell className={r.due > 0 ? "text-right font-semibold tabular-nums text-amber-700" : "text-right text-muted-foreground"}>
@@ -156,6 +167,8 @@ export default async function PatientsPage({ searchParams }: PageProps<"/clinic/
                       </Link>
                       <span className="block text-xs text-muted-foreground">
                         <span className="font-mono">{r.code}</span> · {r.ageSex} · <span className="tabular-nums">{r.mobile}</span>
+                        {r.body ? ` · ${r.body}` : ""}
+                        {r.repeat ? " · Repeat" : ""}
                       </span>
                     </div>
                     {r.due > 0 ? <span className="shrink-0 text-sm font-semibold tabular-nums text-amber-700">{formatPaise(r.due)} due</span> : null}

@@ -9,8 +9,12 @@ const fakeSpeech = (sentence: string) => `
   navigator.mediaDevices.getUserMedia = async () => ({ getTracks: () => [] });
   window.SpeechRecognition = window.webkitSpeechRecognition = class {
     start() {
+      // Says the sentence once; later sessions (the app restarts listening) hear nothing.
       setTimeout(() => {
-        this.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: ${JSON.stringify(sentence)} } }] });
+        if (!window.__said) {
+          window.__said = true;
+          this.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: ${JSON.stringify(sentence)} } }] });
+        }
         this.onend?.();
       }, 50);
     }
@@ -21,7 +25,7 @@ const fakeSpeech = (sentence: string) => `
 
 test("reception registers a patient by voice and checks them in", async ({ browser }) => {
   const page = await signedIn(browser, "reception");
-  await page.addInitScript(fakeSpeech("Neha Kapoor 34 years female mobile 98111 22233 save"));
+  await page.addInitScript(fakeSpeech("start naam ki Neha Kapoor 34 years female mobile 98111 22233 weight 58 kilo height 160 cm second visit follow up 7 din baad save"));
   await page.goto("/clinic/patients");
 
   await page.getByRole("button", { name: "Speak to register" }).click();
@@ -32,7 +36,8 @@ test("reception registers a patient by voice and checks them in", async ({ brows
   const db = e2eDb();
   try {
     const p = await db.patient.findFirstOrThrow({ where: { fullName: "Neha Kapoor" } });
-    expect(p).toMatchObject({ mobile: "9811122233", gender: "FEMALE", whatsappConsent: true });
+    expect(p).toMatchObject({ mobile: "9811122233", gender: "FEMALE", whatsappConsent: true, weightKg: 58, heightCm: 160, visitType: "REPEAT" });
+    expect(p.nextFollowUpDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   } finally {
     await db.$disconnect();
   }

@@ -13,14 +13,15 @@ import type { DoctorOption } from "@/components/appointments/types";
 import type { PickedPatient } from "@/components/appointments/patient-picker";
 
 type Row = {
-  consultationId: string;
-  appointmentId: string;
+  key: string;
+  consultationId: string | null;
+  appointmentId: string | null;
   followUpDate: string;
   followUpLabel: string;
   visitDate: Date | null;
   overdue: boolean;
   patient: { id: string; fullName: string; patientCode: string; mobile: string; whatsappConsent: boolean };
-  doctor: { id: string; user: { name: string } };
+  doctor: { id: string; user: { name: string } } | null;
   booked: { id: string; startsAt: Date; status: string } | null;
 };
 
@@ -45,7 +46,7 @@ export function FollowUpsTable({ rows, doctors }: { rows: Row[]; doctors: Doctor
         </TableHeader>
         <TableBody>
           {rows.map((r) => (
-            <TableRow key={r.consultationId}>
+            <TableRow key={r.key}>
               <TableCell className="pl-4 whitespace-nowrap">
                 <span className="font-medium">{r.followUpLabel}</span>
                 <span className="block">
@@ -65,7 +66,7 @@ export function FollowUpsTable({ rows, doctors }: { rows: Row[]; doctors: Doctor
                   ) : null}
                 </span>
               </TableCell>
-              <TableCell className="hidden md:table-cell">{r.doctor.user.name}</TableCell>
+              <TableCell className="hidden md:table-cell">{r.doctor?.user.name ?? <span className="text-muted-foreground">Set at the desk</span>}</TableCell>
               <TableCell className="hidden text-muted-foreground lg:table-cell">{r.visitDate ? formatDate(r.visitDate) : "—"}</TableCell>
               <TableCell className="pr-4 text-right">
                 {r.booked ? (
@@ -89,9 +90,9 @@ export function FollowUpsTable({ rows, doctors }: { rows: Row[]; doctors: Doctor
         doctors={doctors}
         today={today}
         initialPatient={patient}
-        initialDoctorId={target?.doctor.id}
+        initialDoctorId={target?.doctor?.id ?? (doctors.length === 1 ? doctors[0]!.id : undefined)}
         initialDate={target && target.followUpDate >= today ? target.followUpDate : today}
-        followUpOf={target ? { appointmentId: target.appointmentId } : null}
+        followUpOf={target?.appointmentId ? { appointmentId: target.appointmentId } : null}
       />
     </>
   );

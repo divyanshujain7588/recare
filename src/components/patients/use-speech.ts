@@ -4,9 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { isSaveCommand } from "@/lib/voice-patient";
 
 /** Stop after this much silence once something was heard; wait longer for the first words. */
-const SILENCE_MS = 3500;
+const SILENCE_MS = 5000;
 const FIRST_WORDS_MS = 8000;
 const MAX_LISTEN_MS = 45_000;
+/** Chrome sometimes ends a session mid-sentence; restart it at most this many times per tap. */
+const MAX_RESTARTS = 5;
 
 /**
  * Browser speech-to-text (Web Speech API). No paid service and no API key: Chrome and Edge do the recognition
@@ -105,60 +107,106 @@ export function useSpeech(onFinal: (text: string) => void) {
     }
   }, []);
 
+  // Set when WE decide to finish (silence, "save", tap, time limit). If Chrome ends a session by itself
+  // in the middle of a sentence, listening restarts and keeps what was already heard.
+  const finishing = useRef<() => void>(() => {});
+
   const start = useCallback((lang: string) => {
     const Ctor = recognitionCtor();
     if (!Ctor) return;
     rec.current?.abort();
-    const r = new Ctor();
-    r.lang = lang;
-    r.interimResults = true;
     // People pause between name, age and number: keep listening through pauses, and finish after a short
     // silence, when "save" is said, or when the user taps stop. The whole sentence is handled at the end.
-    r.continuous = true;
-    r.maxAlternatives = 1;
     let heard = "";
+    // Words still being recognised when a session ends are kept, so the end of a sentence is never lost.
+    let pending = "";
+    let done = false;
+    let ended = false;
+    let fatal = false;
+    let restarts = 0;
     let silence: ReturnType<typeof setTimeout> | undefined;
-    const limit = setTimeout(() => r.stop(), MAX_LISTEN_MS);
+    let current: Recognition | null = null;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(silence);
+      clearTimeout(limit);
+      current?.stop();
+    };
+    finishing.current = finish;
+    const limit = setTimeout(finish, MAX_LISTEN_MS);
     const waitForSilence = () => {
       clearTimeout(silence);
-      silence = setTimeout(() => r.stop(), heard ? SILENCE_MS : FIRST_WORDS_MS);
+      silence = setTimeout(finish, heard || pending ? SILENCE_MS : FIRST_WORDS_MS);
     };
-    waitForSilence();
-    r.onresult = (e) => {
-      let partial = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const res = e.results[i]!;
-        if (res.isFinal) heard = `${heard} ${res[0].transcript}`.trim();
-        else partial += res[0].transcript;
-      }
-      setInterim(`${heard} ${partial}`.trim());
-      if (isSaveCommand(heard)) r.stop();
-      else waitForSilence();
-    };
-    r.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") setMic("denied");
-      if (e.error !== "aborted" && !(e.error === "no-speech" && heard)) setError(ERRORS[e.error] ?? "Voice input stopped. Tap the mic to try again.");
-    };
-    r.onend = () => {
+    const end = () => {
+      if (ended) return;
+      ended = true;
+      done = true;
       clearTimeout(silence);
       clearTimeout(limit);
       setListening(false);
       setInterim("");
-      if (heard) callback.current(heard);
+      const all = `${heard} ${pending}`.trim();
+      if (all) callback.current(all);
     };
-    rec.current = r;
+
+    const session = () => {
+      const r = new Ctor();
+      r.lang = lang;
+      r.interimResults = true;
+      r.continuous = true;
+      r.maxAlternatives = 1;
+      r.onresult = (e) => {
+        let partial = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const res = e.results[i]!;
+          if (res.isFinal) heard = `${heard} ${res[0].transcript}`.trim();
+          else partial += res[0].transcript;
+        }
+        pending = partial;
+        setInterim(`${heard} ${partial}`.trim());
+        if (isSaveCommand(heard)) finish();
+        else waitForSilence();
+      };
+      r.onerror = (e) => {
+        if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") fatal = true;
+        if (e.error === "not-allowed" || e.error === "service-not-allowed") setMic("denied");
+        if (e.error !== "aborted" && e.error !== "no-speech") setError(ERRORS[e.error] ?? "Voice input stopped. Tap the mic to try again.");
+        if (e.error === "no-speech" && !heard && !pending) setError(ERRORS["no-speech"]!);
+      };
+      r.onend = () => {
+        // Chrome stopped by itself: carry the half-heard words over and listen again.
+        if (!done && !fatal && restarts < MAX_RESTARTS) {
+          restarts++;
+          if (pending) heard = `${heard} ${pending}`.trim();
+          pending = "";
+          try {
+            session();
+            return;
+          } catch {
+            /* fall through and finish */
+          }
+        }
+        end();
+      };
+      current = r;
+      rec.current = r;
+      r.start();
+    };
+
     setError(null);
     setListening(true);
+    waitForSilence();
     try {
-      r.start();
+      session();
     } catch {
-      clearTimeout(silence);
-      clearTimeout(limit);
-      setListening(false);
+      done = true;
+      end();
     }
   }, []);
 
-  const stop = useCallback(() => rec.current?.stop(), []);
+  const stop = useCallback(() => finishing.current(), []);
 
   return { support, mic, listening, interim, error, start, stop, requestMic };
 }

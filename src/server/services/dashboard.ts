@@ -11,7 +11,7 @@ export async function getClinicDashboard(actor: ActorContext) {
   const { start, end } = dayRange(today);
   const clinicId = actor.clinicId;
 
-  const [todayAppointments, waiting, due, followUpsDue] = await Promise.all([
+  const [todayAppointments, waiting, due, followUpsDue, deskFollowUpsDue] = await Promise.all([
     db.appointment.findMany({
       where: { clinicId, startsAt: { gte: start, lt: end }, status: { not: "CANCELLED" } },
       select: { ...APPOINTMENT_LIST_SELECT, invoice: { select: { id: true, status: true, total: true, amountPaid: true } } },
@@ -26,6 +26,14 @@ export async function getClinicDashboard(actor: ActorContext) {
     db.consultation.count({
       where: { clinicId, status: "COMPLETED", followUpDate: { gte: today, lte: addDays(today, 7) }, appointment: { followUps: { none: {} } } },
     }),
+    // Follow-up dates entered at the desk, not booked yet.
+    db.patient.count({
+      where: {
+        clinicId,
+        nextFollowUpDate: { gte: today, lte: addDays(today, 7) },
+        appointments: { none: { status: { notIn: ["CANCELLED", "NO_SHOW"] }, startsAt: { gte: start } } },
+      },
+    }),
   ]);
 
   return {
@@ -36,7 +44,7 @@ export async function getClinicDashboard(actor: ActorContext) {
       completedToday: todayAppointments.filter((a) => a.status === "COMPLETED").length,
       dueCount: due._count,
       dueAmount: (due._sum.total ?? 0) - (due._sum.amountPaid ?? 0),
-      followUpsDue,
+      followUpsDue: followUpsDue + deskFollowUpsDue,
     },
     todayAppointments,
   };

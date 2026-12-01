@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isValidDateKey } from "@/lib/time";
+import { isValidDateKey, toDateKey } from "@/lib/time";
 
 const trimmed = (max: number) => z.string().trim().max(max);
 const optionalText = (max: number) =>
@@ -25,6 +25,15 @@ export const loginSchema = z.object({
   password: z.string().min(1, { error: "Enter your password" }).max(200),
 });
 
+/** Optional number field: "" / undefined → undefined, otherwise a number within the range (decimals allowed). */
+function optionalMeasure(min: number, max: number, message: string) {
+  return z
+    .union([z.literal(""), z.number(), z.string(), z.null()])
+    .optional()
+    .transform((v) => (v === null ? null : v === "" || v === undefined ? undefined : Number(v)))
+    .refine((v) => v == null || (Number.isFinite(v) && v >= min && v <= max), { error: message });
+}
+
 export const patientSchema = z
   .object({
     fullName: trimmed(120).min(2, { error: "Enter the patient's full name" }),
@@ -39,8 +48,21 @@ export const patientSchema = z
       .transform((v) => (v ? v.toLowerCase() : undefined)),
     address: optionalText(300),
     whatsappConsent: z.boolean(),
+    // Optional register fields (front desk). Empty inputs arrive as "" or undefined.
+    heightCm: optionalMeasure(30, 250, "Height should be 30–250 cm"),
+    weightKg: optionalMeasure(1, 300, "Weight should be 1–300 kg"),
+    visitType: z.enum(["NEW", "REPEAT"]).optional(),
+    // null clears a saved value (edit form); "" / undefined leaves it as it is.
+    nextFollowUpDate: z
+      .union([z.literal(""), z.string(), z.null()])
+      .optional()
+      .transform((v) => (v === null ? null : v ? v : undefined))
+      .refine((v) => v == null || isValidDateKey(v), { error: "Enter a valid follow-up date" }),
   })
   .superRefine((v, ctx) => {
+    if (v.nextFollowUpDate && v.nextFollowUpDate < toDateKey()) {
+      ctx.addIssue({ code: "custom", path: ["nextFollowUpDate"], message: "Follow-up date must be today or later" });
+    }
     if (v.ageMode === "dob") {
       if (!v.dateOfBirth || !isValidDateKey(v.dateOfBirth)) {
         ctx.addIssue({ code: "custom", path: ["dateOfBirth"], message: "Enter a valid date of birth" });

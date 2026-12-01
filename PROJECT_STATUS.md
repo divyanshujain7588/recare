@@ -12,6 +12,13 @@ ReCare is sold to small clinics, so the app is simple by default and built aroun
   Hindi fills name, age, gender and mobile; "save" / "सेव करो" registers. Fields missing are named; nothing is saved without all four.
   Next step after saving (check in now with the patient preselected, or book). Same-number warning. Tested with a fake speech engine in
   `e2e/registration.spec.ts` and 7 parser unit tests.
+- **Register fields (2026-12-01):** height, weight, first / repeat visit and a next follow-up date on Add patient (typed or spoken) and on
+  the edit form (`Patient.heightCm`, `weightKg`, `visitType`, `nextFollowUpDate`, migration `20261201090000_patient_register_fields`).
+  Desk follow-up dates appear on Follow-ups and get the same WhatsApp reminder 2 days before (`followup.reminder`, skipped once a visit is
+  booked). The doctor sees height / weight / visit type on the consultation; weight pre-fills vitals.
+- **Voice, tuned with real Chrome and the laptop mic:** filler words never reach the name ("start", "name/naam", "ki", "mera", "ji",
+  titles); keeps listening through pauses (finishes after 5 s of silence, on "save", or a tap) and restarts if Chrome stops mid-sentence;
+  keeps half-recognised last words; joins numbers the engine splits ("100 and 72" → 172). Gemini (optional) also fills the new fields.
 - **Bill made on the spot:** completing a consultation creates the invoice with the doctor's fee (`autoBillVisit`) and sends it on
   WhatsApp. Reception collects from the dashboard or the register. Doctors with no fee are billed by hand as before.
 - **Follow-up messages:** thank-you right after the visit; follow-up reminder **2 days before** the date (`FOLLOW_UP_DAYS_BEFORE`),

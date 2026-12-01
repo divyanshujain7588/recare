@@ -10,16 +10,43 @@ import { isSaveCommand, parseSpokenPatient, stripSaveCommand } from "@/lib/voice
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { addDays, toDateKey } from "@/lib/time";
 import { useSpeech } from "./use-speech";
 
 type Gender = "MALE" | "FEMALE" | "OTHER";
-type Values = { fullName: string; mobile: string; ageYears: string; gender: Gender | "" };
-const EMPTY: Values = { fullName: "", mobile: "", ageYears: "", gender: "" };
+type VisitType = "NEW" | "REPEAT";
+type Values = {
+  fullName: string;
+  mobile: string;
+  ageYears: string;
+  gender: Gender | "";
+  heightCm: string;
+  weightKg: string;
+  visitType: VisitType;
+  nextFollowUpDate: string;
+};
+const EMPTY: Values = { fullName: "", mobile: "", ageYears: "", gender: "", heightCm: "", weightKg: "", visitType: "NEW", nextFollowUpDate: "" };
+const FOLLOW_UP_CHIPS = [
+  { label: "+7 days", days: 7 },
+  { label: "+15 days", days: 15 },
+  { label: "+1 month", days: 30 },
+];
+/** Words that show the speaker mentioned an optional field (so Gemini can help if the rules missed it). */
+const MENTIONS = {
+  heightCm: /height|hight|lambai|lambaai|kad\b|feet|foot|cm\b|कद|लंबाई|फीट/i,
+  weightKg: /weight|wait|vajan|wazan|wajan|vazan|kilo|kg\b|वजन|वज़न|किलो/i,
+  nextFollowUpDate: /follow|agli baar|agli bar|next visit|फॉलो|अगली बार/i,
+  visitType: /first|pehli|pahli|second|dobara|doosri|dusri|purana|repeat|revisit|पहली|दूसरी|दोबारा|पुराना/i,
+};
 const GENDER_LABEL = { MALE: "Male", FEMALE: "Female", OTHER: "Other" } as const;
 
 const LANGS = [
-  { id: "en-IN", label: "English", example: "“Ramesh Kumar, 45 years, male, mobile 98765 43210, save”" },
-  { id: "hi-IN", label: "हिंदी", example: "“नाम रमेश कुमार, उम्र 45 साल, पुरुष, मोबाइल 98765 43210, सेव करो”" },
+  {
+    id: "en-IN",
+    label: "English",
+    example: "“Ramesh Kumar, 45 years, male, mobile 98765 43210, weight 68 kilo, first time, follow up 7 din baad, save”",
+  },
+  { id: "hi-IN", label: "हिंदी", example: "“नाम रमेश कुमार, उम्र 45 साल, पुरुष, मोबाइल 98765 43210, वजन 68 किलो, पहली बार, सेव करो”" },
 ] as const;
 const LANG_KEY = "recare.voiceLang";
 
@@ -109,6 +136,10 @@ export function QuickAddPatient({
           ageMode: "age",
           ageYears: values.ageYears === "" ? undefined : Number(values.ageYears),
           whatsappConsent: true,
+          heightCm: values.heightCm,
+          weightKg: values.weightKg,
+          visitType: values.visitType,
+          nextFollowUpDate: values.nextFollowUpDate,
         });
         if (!res.ok) {
           setErrors({ ...local, ...(res.fieldErrors ?? {}) });
@@ -161,7 +192,17 @@ export function QuickAddPatient({
         mobile: parsed.mobile ?? prev.mobile,
         ageYears: parsed.ageYears !== undefined ? String(parsed.ageYears) : prev.ageYears,
         gender: parsed.gender ?? prev.gender,
+        heightCm: parsed.heightCm !== undefined ? String(parsed.heightCm) : prev.heightCm,
+        weightKg: parsed.weightKg !== undefined ? String(parsed.weightKg) : prev.weightKg,
+        visitType: parsed.visitType ?? prev.visitType,
+        nextFollowUpDate: parsed.followUpDate ?? prev.nextFollowUpDate,
       };
+      // Optional fields the speaker mentioned but the rules could not read.
+      const missedOptional =
+        (MENTIONS.heightCm.test(spoken) && parsed.heightCm === undefined) ||
+        (MENTIONS.weightKg.test(spoken) && parsed.weightKg === undefined) ||
+        (MENTIONS.nextFollowUpDate.test(spoken) && parsed.followUpDate === undefined) ||
+        (MENTIONS.visitType.test(spoken) && parsed.visitType === undefined);
       setHeard(text);
       setAdded(null);
       setErrors({});
@@ -169,7 +210,7 @@ export function QuickAddPatient({
       setV(next);
 
       // Smart voice (Gemini): only when the keyword rules missed something, or the name came out in Hindi script.
-      const needsAi = aiVoice && spoken.trim().length > 1 && (missingOf(next).length > 0 || /[ऀ-ॿ]/.test(next.fullName));
+      const needsAi = aiVoice && spoken.trim().length > 1 && (missingOf(next).length > 0 || missedOptional || /[ऀ-ॿ]/.test(next.fullName));
       if (needsAi) {
         setThinking(true);
         setVoiceNote("Understanding…");
@@ -183,6 +224,10 @@ export function QuickAddPatient({
             mobile: latest.mobile || ai.mobile || "",
             ageYears: latest.ageYears || (ai.ageYears !== undefined ? String(ai.ageYears) : ""),
             gender: latest.gender || ai.gender || "",
+            heightCm: latest.heightCm || (ai.heightCm !== undefined ? String(ai.heightCm) : ""),
+            weightKg: latest.weightKg || (ai.weightKg !== undefined ? String(ai.weightKg) : ""),
+            visitType: parsed.visitType ?? ai.visitType ?? latest.visitType,
+            nextFollowUpDate: latest.nextFollowUpDate || ai.followUpDate || "",
           };
         }
       }
@@ -319,9 +364,10 @@ export function QuickAddPatient({
           save(v);
         }}
         noValidate
-        className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_5rem_auto_auto] sm:items-start"
+        className="space-y-2"
         aria-label="Quick add patient"
       >
+       <div className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_5rem_auto_auto] sm:items-start">
         <div className="col-span-2 sm:col-span-1">
           <Input
             ref={nameRef}
@@ -375,7 +421,78 @@ export function QuickAddPatient({
             </Button>
           ))}
         </div>
-        <Button type="submit" disabled={pending} className="col-span-2 h-11 sm:col-span-1 sm:h-9">
+        {/* Laptop: at the end of the first line. Phone: at the bottom, after the optional fields. */}
+        <Button type="submit" disabled={pending} className="hidden h-9 sm:inline-flex">
+          {pending ? <Loader2 className="animate-spin" /> : <Plus />}
+          Add patient
+        </Button>
+       </div>
+
+        {/* Optional: height, weight, first or repeat visit, next follow-up (WhatsApp reminder 2 days before). */}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-[6rem_6rem_auto_minmax(0,1fr)] sm:items-center">
+          <div>
+            <Input
+              value={v.heightCm}
+              onChange={(e) => set("heightCm", e.target.value.replace(/[^\d.]/g, "").slice(0, 5))}
+              placeholder="Height cm"
+              aria-label="Height in cm"
+              inputMode="decimal"
+              className={field("heightCm")}
+            />
+          </div>
+          <div>
+            <Input
+              value={v.weightKg}
+              onChange={(e) => set("weightKg", e.target.value.replace(/[^\d.]/g, "").slice(0, 5))}
+              placeholder="Weight kg"
+              aria-label="Weight in kg"
+              inputMode="decimal"
+              className={field("weightKg")}
+            />
+          </div>
+          <div className="col-span-2 flex gap-1 sm:col-span-1" role="group" aria-label="Visit">
+            {(
+              [
+                ["NEW", "First visit"],
+                ["REPEAT", "Repeat visit"],
+              ] as const
+            ).map(([id, label]) => (
+              <Button
+                key={id}
+                type="button"
+                size="sm"
+                variant={v.visitType === id ? "default" : "outline"}
+                aria-pressed={v.visitType === id}
+                className="h-9 flex-1 sm:flex-none"
+                onClick={() => set("visitType", id)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+          <div className="col-span-2 flex flex-wrap items-center gap-1 sm:col-span-1">
+            <label className="flex min-w-0 basis-full items-center gap-2 text-xs text-muted-foreground sm:basis-auto sm:flex-1">
+              <span className="shrink-0">Next follow-up</span>
+              <Input
+                type="date"
+                value={v.nextFollowUpDate}
+                min={toDateKey()}
+                onChange={(e) => set("nextFollowUpDate", e.target.value)}
+                aria-label="Next follow-up date"
+                className={cn("h-9 min-w-0 flex-1", field("nextFollowUpDate"))}
+              />
+            </label>
+            {FOLLOW_UP_CHIPS.map((c) => (
+              <Button key={c.days} type="button" size="sm" variant="ghost" className="h-8 px-2 text-xs" onClick={() => set("nextFollowUpDate", addDays(toDateKey(), c.days))}>
+                {c.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+        {errors.heightCm || errors.weightKg || errors.nextFollowUpDate ? (
+          <p className="text-xs text-destructive">{errors.heightCm || errors.weightKg || errors.nextFollowUpDate}</p>
+        ) : null}
+        <Button type="submit" disabled={pending} className="h-11 w-full sm:hidden">
           {pending ? <Loader2 className="animate-spin" /> : <Plus />}
           Add patient
         </Button>

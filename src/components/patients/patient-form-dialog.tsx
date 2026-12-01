@@ -25,6 +25,10 @@ export type PatientFormValues = {
   email: string;
   address: string;
   whatsappConsent: boolean;
+  heightCm?: string;
+  weightKg?: string;
+  visitType?: "NEW" | "REPEAT";
+  nextFollowUpDate?: string;
 };
 
 const EMPTY: PatientFormValues = {
@@ -37,6 +41,10 @@ const EMPTY: PatientFormValues = {
   email: "",
   address: "",
   whatsappConsent: true,
+  heightCm: "",
+  weightKg: "",
+  visitType: "NEW",
+  nextFollowUpDate: "",
 };
 
 export function PatientFormDialog({
@@ -79,6 +87,10 @@ export function PatientFormDialog({
       ...values,
       ageYears: values.ageMode === "age" && values.ageYears !== "" ? Number(values.ageYears) : undefined,
       dateOfBirth: values.ageMode === "dob" ? values.dateOfBirth : undefined,
+      // When editing, an emptied field clears the saved value.
+      heightCm: values.heightCm ? values.heightCm : editing ? null : undefined,
+      weightKg: values.weightKg ? values.weightKg : editing ? null : undefined,
+      nextFollowUpDate: values.nextFollowUpDate ? values.nextFollowUpDate : editing ? null : undefined,
     };
     startTransition(async () => {
       const res = editing ? await updatePatientAction(patientId, payload) : await createPatientAction(payload);
@@ -184,6 +196,48 @@ export function PatientFormDialog({
                 />
               </FormField>
             )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <FormField label="Height (cm)" htmlFor="heightCm" error={errors.heightCm}>
+              <Input id="heightCm" inputMode="decimal" value={values.heightCm ?? ""} onChange={(e) => set("heightCm", e.target.value.replace(/[^\d.]/g, ""))} placeholder="Optional" />
+            </FormField>
+            <FormField label="Weight (kg)" htmlFor="weightKg" error={errors.weightKg}>
+              <Input id="weightKg" inputMode="decimal" value={values.weightKg ?? ""} onChange={(e) => set("weightKg", e.target.value.replace(/[^\d.]/g, ""))} placeholder="Optional" />
+            </FormField>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField label="Visit">
+              <div className="grid grid-cols-2 gap-1 rounded-md border p-0.5" role="radiogroup" aria-label="Visit">
+                {(
+                  [
+                    ["NEW", "First visit"],
+                    ["REPEAT", "Repeat visit"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={(values.visitType ?? "NEW") === id}
+                    onClick={() => set("visitType", id)}
+                    className={cn("rounded px-2 py-1.5 text-sm font-medium text-muted-foreground", (values.visitType ?? "NEW") === id && "bg-accent text-accent-foreground")}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </FormField>
+            <FormField label="Next follow-up" htmlFor="nextFollowUpDate" error={errors.nextFollowUpDate}>
+              <Input
+                id="nextFollowUpDate"
+                type="date"
+                min={new Date().toISOString().slice(0, 10)}
+                value={values.nextFollowUpDate ?? ""}
+                onChange={(e) => set("nextFollowUpDate", e.target.value)}
+              />
+            </FormField>
           </div>
 
           <FormField label="Email" htmlFor="email" error={errors.email}>

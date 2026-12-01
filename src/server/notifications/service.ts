@@ -38,7 +38,7 @@ type ClinicSettings = {
 
 function settingFor(key: TemplateKey, category: TemplateCategory): keyof ClinicSettings {
   if (key === "medicine.reminder") return "medicineReminders";
-  if (key === "followup.due") return "followUpReminders";
+  if (key === "followup.due" || key === "followup.reminder") return "followUpReminders";
   return CATEGORY_SETTING[category];
 }
 
@@ -367,6 +367,30 @@ export async function runScheduledReminders(clinicId: string, opts: { lookaheadH
     });
     if (id) out.followUps++;
     ids.push(id);
+  }
+
+  // 2b. Follow-up dates entered at the front desk: same timing, skipped once the patient has a visit booked.
+  const deskFollowUps = await db.patient.findMany({
+    where: {
+      clinicId,
+      nextFollowUpDate: { gte: today, lte: followUpUntil },
+      appointments: { none: { status: { notIn: ["CANCELLED", "NO_SHOW"] }, startsAt: { gte: dayRange(today).start } } },
+    },
+    select: { id: true, nextFollowUpDate: true },
+  });
+  if (deskFollowUps.length) {
+    const doctors = await db.doctorProfile.findMany({ where: { clinicId, user: { isActive: true } }, select: { id: true }, take: 2 });
+    for (const p of deskFollowUps) {
+      const id = await enqueue(db, {
+        clinicId,
+        patientId: p.id,
+        template: "followup.reminder",
+        vars: { clinic: clinic.name, date: formatDateKey(p.nextFollowUpDate!), doctorId: doctors.length === 1 ? doctors[0]!.id : "" },
+        dedupeKey: `followup:patient:${p.id}:${p.nextFollowUpDate}`,
+      });
+      if (id) out.followUps++;
+      ids.push(id);
+    }
   }
 
   // 3. Medicine reminders: one per active issued prescription per day.

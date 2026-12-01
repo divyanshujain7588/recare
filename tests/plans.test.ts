@@ -112,3 +112,49 @@ describe("follow-up reminder timing", () => {
     expect(await db.notification.count({ where: { clinicId: c.clinic.id, type: "CONSULTATION_COMPLETED" } })).toBe(2);
   });
 });
+
+describe("register fields and desk follow-ups", () => {
+  it("saves height, weight, visit type and a next follow-up date", async () => {
+    await resetDb();
+    const c = await makeClinic("A");
+    const { createPatient, updatePatient } = await import("@/server/services/patients");
+    const p = await createPatient(c.asReceptionist, {
+      fullName: "Desk Patient", gender: "FEMALE", ageMode: "age", ageYears: 40, mobile: "9876500011", whatsappConsent: true,
+      heightCm: "158", weightKg: "61.5", visitType: "REPEAT", nextFollowUpDate: addDays(toDateKey(), 10),
+    });
+    expect(await db.patient.findUniqueOrThrow({ where: { id: p.id } })).toMatchObject({
+      heightCm: 158, weightKg: 61.5, visitType: "REPEAT", nextFollowUpDate: addDays(toDateKey(), 10),
+    });
+    // Out-of-range values and past follow-up dates are refused.
+    await expect(createPatient(c.asReceptionist, { fullName: "Bad Height", gender: "MALE", ageMode: "age", ageYears: 30, mobile: "9876500012", whatsappConsent: true, heightCm: "400" })).rejects.toThrow();
+    await expect(createPatient(c.asReceptionist, { fullName: "Old Date", gender: "MALE", ageMode: "age", ageYears: 30, mobile: "9876500013", whatsappConsent: true, nextFollowUpDate: addDays(toDateKey(), -1) })).rejects.toThrow();
+    // Editing without these fields keeps them; null clears the follow-up.
+    await updatePatient(c.asReceptionist, p.id, { fullName: "Desk Patient", gender: "FEMALE", ageMode: "age", ageYears: 40, mobile: "9876500011", whatsappConsent: true });
+    expect((await db.patient.findUniqueOrThrow({ where: { id: p.id } })).heightCm).toBe(158);
+    await updatePatient(c.asReceptionist, p.id, { fullName: "Desk Patient", gender: "FEMALE", ageMode: "age", ageYears: 40, mobile: "9876500011", whatsappConsent: true, nextFollowUpDate: null });
+    expect((await db.patient.findUniqueOrThrow({ where: { id: p.id } })).nextFollowUpDate).toBeNull();
+  });
+
+  it("reminds 2 days before a follow-up set at the desk, once, and lists it for booking", async () => {
+    await resetDb();
+    const c = await makeClinic("A");
+    const soon = await makePatient(c.clinic.id, "Desk Soon");
+    const later = await makePatient(c.clinic.id, "Desk Later");
+    const booked = await makePatient(c.clinic.id, "Desk Booked");
+    await db.patient.update({ where: { id: soon.id }, data: { nextFollowUpDate: addDays(toDateKey(), 2) } });
+    await db.patient.update({ where: { id: later.id }, data: { nextFollowUpDate: addDays(toDateKey(), 5) } });
+    await db.patient.update({ where: { id: booked.id }, data: { nextFollowUpDate: addDays(toDateKey(), 1) } });
+    await createAppointment(c.asReceptionist, { patientId: booked.id, doctorId: c.doctor.id, date: addDays(toDateKey(), 1), time: "10:00", type: "IN_PERSON" });
+
+    const run = await runScheduledReminders(c.clinic.id);
+    expect(run.followUps).toBe(1);
+    const sent = await db.notification.findMany({ where: { clinicId: c.clinic.id, type: "FOLLOW_UP" }, select: { patientId: true } });
+    expect(sent.map((n) => n.patientId)).toEqual([soon.id]);
+    expect((await runScheduledReminders(c.clinic.id)).followUps).toBe(0);
+
+    const rows = await listFollowUps(c.asReceptionist);
+    expect(rows.map((r) => r.patient.fullName)).toEqual(["Desk Booked", "Desk Soon", "Desk Later"]);
+    expect(rows.find((r) => r.patient.id === booked.id)?.booked).toBeTruthy();
+    expect(rows.every((r) => r.doctor === null)).toBe(true);
+  });
+});
