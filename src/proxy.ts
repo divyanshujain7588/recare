@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const SESSION_COOKIE = "clinic_session";
+const SESSION_COOKIE = "__session"; // same as src/lib/auth/session.ts
 
 /**
  * Optimistic checks only:

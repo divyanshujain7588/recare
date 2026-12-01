@@ -7,7 +7,11 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: {
     // Smart voice sends a short recording (base64) to a server action.
-    serverActions: { bodySizeLimit: "3mb" },
+    serverActions: {
+      bodySizeLimit: "3mb",
+      // Firebase Hosting (recare-clinic.web.app) forwards requests to Cloud Run.
+      allowedOrigins: ["recare-clinic.web.app", "recare-clinic.firebaseapp.com"],
+    },
   },
   turbopack: {
     rules: {

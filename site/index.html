@@ -240,11 +240,13 @@
   <script>
     (function () {
       var data = window.RECARE;
+      // The live clinic site (recare-clinic.web.app) shows only the Basic plan, without pricing.
+      if (window.RECARE_LIVE) data = Object.assign({}, data, { plans: data.plans.filter(function (p) { return p.id === "BASIC"; }) });
       var cards = document.getElementById("plan-cards");
       var detail = document.getElementById("plan-detail");
       var selected = (data.plans.find(function (p) { return p.recommended; }) || data.plans[0]).id;
       function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
-      function price(p) { return p.price == null ? data.priceTbd : "₹" + p.price.toLocaleString("en-IN") + " / month"; }
+      function price(p) { return window.RECARE_LIVE ? "" : p.price == null ? data.priceTbd : "₹" + p.price.toLocaleString("en-IN") + " / month"; }
       function doctors(p) { return p.doctorLimit == null ? "Unlimited doctors" : "Up to " + p.doctorLimit + " doctor" + (p.doctorLimit === 1 ? "" : "s"); }
       function render() {
         cards.innerHTML = data.plans.map(function (p) {

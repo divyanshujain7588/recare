@@ -1,0 +1,20 @@
+# Never send secrets or local data to Cloud Build.
+.env
+.env.*
+!.env.example
+prisma/*.db
+prisma/*.db-journal
+# Build output and local tooling
+node_modules
+.next
+hosting
+.firebase
+test-results
+playwright-report
+coverage
+.git
+# Not needed in the app image
+site
+e2e
+tests
+*.md

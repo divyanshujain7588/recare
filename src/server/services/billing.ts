@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { db } from "@/lib/db";
+import { db, textContains } from "@/lib/db";
 import { assertPaymentFits, BillingError, computeInvoiceTotals, invoiceStatusFor, rupeesToPaise } from "@/lib/billing";
 import { AppError, conflict, forbidden, isUniqueViolation, notFound } from "@/lib/errors";
 import { addDays, dayRange, toDateKey } from "@/lib/time";
@@ -207,7 +207,7 @@ export async function listInvoices(actor: ActorContext, raw: z.input<typeof invo
   if (f.q) {
     where.OR = [
       { invoiceNumber: { contains: f.q.toUpperCase() } },
-      { patient: { fullName: { contains: f.q } } },
+      { patient: { fullName: textContains(f.q) } },
       { patient: { patientCode: { contains: f.q.toUpperCase() } } },
       { patient: { mobile: { contains: f.q.replace(/\s/g, "") } } },
     ];

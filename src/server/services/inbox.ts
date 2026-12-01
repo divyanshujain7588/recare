@@ -1,6 +1,6 @@
 import type { ConversationStatus, Prisma } from "@prisma/client";
 import { z } from "zod";
-import { db } from "@/lib/db";
+import { db, textContains } from "@/lib/db";
 import { conflict, forbidden, notFound } from "@/lib/errors";
 import { getProvider, toE164 } from "@/server/notifications/provider";
 import { assertCan, audit, type ActorContext } from "./context";
@@ -82,7 +82,7 @@ export async function listConversations(actor: ActorContext, raw: z.input<typeof
   if (f.q) {
     where.OR = [
       { waPhone: { contains: f.q.replace(/\s/g, "") } },
-      { patient: { fullName: { contains: f.q } } },
+      { patient: { fullName: textContains(f.q) } },
       { patient: { patientCode: { contains: f.q.toUpperCase() } } },
     ];
   }

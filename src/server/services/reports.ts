@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { db } from "@/lib/db";
+import { db, textContains } from "@/lib/db";
 import { addDays, dayRange, toDateKey } from "@/lib/time";
 import { assertCan, type ActorContext } from "./context";
 import { assertFeature } from "./plan";
@@ -101,7 +101,7 @@ export async function listAuditLog(actor: ActorContext, raw: z.input<typeof audi
   const f = auditFilter.parse(raw);
   const page = f.page ?? 1;
   const where: Prisma.AuditLogWhereInput = { clinicId: actor.clinicId };
-  if (f.q) where.OR = [{ action: { contains: f.q } }, { entityType: { contains: f.q } }, { actor: { name: { contains: f.q } } }];
+  if (f.q) where.OR = [{ action: textContains(f.q) }, { entityType: textContains(f.q) }, { actor: { name: textContains(f.q) } }];
   const [rows, total] = await Promise.all([
     db.auditLog.findMany({
       where,

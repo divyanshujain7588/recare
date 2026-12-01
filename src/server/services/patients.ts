@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { db } from "@/lib/db";
+import { db, textContains } from "@/lib/db";
 import { conflict, notFound } from "@/lib/errors";
 import { toDateKey } from "@/lib/time";
 import { patientSchema, type patientFilterSchema } from "@/lib/validation/schemas";
@@ -43,7 +43,7 @@ function whereFor(clinicId: string, f: Filters): Prisma.PatientWhereInput {
   if (f.q) {
     const q = f.q.replace(/^\+91\s*/, "").replace(/\s+/g, " ");
     where.OR = [
-      { fullName: { contains: q } },
+      { fullName: textContains(q) },
       { mobile: { contains: q.replace(/\s/g, "") } },
       { patientCode: { contains: q.toUpperCase() } },
     ];

@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated files: the static demo's bundled/minified assets and the Firebase hosting copy.
+    "site/demo/assets/**",
+    "hosting/**",
   ]),
 ]);
 

@@ -8,7 +8,8 @@ import { can, homePathFor, type Permission } from "@/lib/auth/permissions";
 import { parseEnabledFeatures, type Feature, type PlanId } from "@/lib/plans";
 import { AppError } from "@/lib/errors";
 
-export const SESSION_COOKIE = "clinic_session";
+// Must be "__session": Firebase Hosting (recare-clinic.web.app) forwards only this cookie to Cloud Run.
+export const SESSION_COOKIE = "__session";
 
 const ttlHours = () => Number(process.env.SESSION_TTL_HOURS) || 12;
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");

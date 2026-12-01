@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { db } from "@/lib/db";
+import { db, textContains } from "@/lib/db";
 import { conflict, forbidden, notFound } from "@/lib/errors";
 import { prescriptionDraftSchema, prescriptionIdSchema } from "@/lib/validation/schemas";
 import { deliverNotifications, queuePrescriptionNotice } from "@/server/notifications/service";
@@ -218,7 +218,7 @@ export async function listDoctorPrescriptions(actor: ActorContext, opts: { q?: s
       clinicId: actor.clinicId,
       doctorId: actor.doctorProfileId ?? "__none__",
       ...(opts.status ? { status: opts.status } : {}),
-      ...(term ? { patient: { OR: [{ fullName: { contains: term } }, { patientCode: { contains: term.toUpperCase() } }] } } : {}),
+      ...(term ? { patient: { OR: [{ fullName: textContains(term) }, { patientCode: { contains: term.toUpperCase() } }] } } : {}),
     },
     select: {
       id: true,

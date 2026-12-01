@@ -21,6 +21,8 @@
     "demo:reset": "prisma migrate deploy && prisma db seed",
     "demo:single": "prisma migrate deploy && tsx prisma/seed.ts --single",
     "test:e2e": "playwright test",
+    "pg:schema": "node scripts/pg-schema.mjs",
+    "hosting:build": "node scripts/build-hosting.mjs",
     "site:build": "tsx scripts/build-site.ts",
     "site:publish": "npm run site:build && git subtree push --prefix site origin gh-pages"
   },

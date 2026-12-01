@@ -49,3 +49,7 @@ next-env.d.ts
 # playwright
 /test-results/
 /playwright-report/
+
+# Firebase Hosting build output (scripts/build-hosting.mjs)
+/hosting
+.firebase/
