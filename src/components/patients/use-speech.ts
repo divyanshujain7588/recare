@@ -1,6 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isSaveCommand } from "@/lib/voice-patient";
+
+/** Stop after this much silence once something was heard; wait longer for the first words. */
+const SILENCE_MS = 3500;
+const FIRST_WORDS_MS = 8000;
+const MAX_LISTEN_MS = 45_000;
 
 /**
  * Browser speech-to-text (Web Speech API). No paid service and no API key: Chrome and Edge do the recognition
@@ -106,29 +112,39 @@ export function useSpeech(onFinal: (text: string) => void) {
     const r = new Ctor();
     r.lang = lang;
     r.interimResults = true;
-    r.continuous = false;
+    // People pause between name, age and number: keep listening through pauses, and finish after a short
+    // silence, when "save" is said, or when the user taps stop. The whole sentence is handled at the end.
+    r.continuous = true;
     r.maxAlternatives = 1;
+    let heard = "";
+    let silence: ReturnType<typeof setTimeout> | undefined;
+    const limit = setTimeout(() => r.stop(), MAX_LISTEN_MS);
+    const waitForSilence = () => {
+      clearTimeout(silence);
+      silence = setTimeout(() => r.stop(), heard ? SILENCE_MS : FIRST_WORDS_MS);
+    };
+    waitForSilence();
     r.onresult = (e) => {
-      let finalText = "";
       let partial = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i]!;
-        if (res.isFinal) finalText += res[0].transcript;
+        if (res.isFinal) heard = `${heard} ${res[0].transcript}`.trim();
         else partial += res[0].transcript;
       }
-      setInterim(partial);
-      if (finalText.trim()) {
-        setInterim("");
-        callback.current(finalText.trim());
-      }
+      setInterim(`${heard} ${partial}`.trim());
+      if (isSaveCommand(heard)) r.stop();
+      else waitForSilence();
     };
     r.onerror = (e) => {
       if (e.error === "not-allowed" || e.error === "service-not-allowed") setMic("denied");
-      if (e.error !== "aborted") setError(ERRORS[e.error] ?? "Voice input stopped. Tap the mic to try again.");
+      if (e.error !== "aborted" && !(e.error === "no-speech" && heard)) setError(ERRORS[e.error] ?? "Voice input stopped. Tap the mic to try again.");
     };
     r.onend = () => {
+      clearTimeout(silence);
+      clearTimeout(limit);
       setListening(false);
       setInterim("");
+      if (heard) callback.current(heard);
     };
     rec.current = r;
     setError(null);
@@ -136,6 +152,8 @@ export function useSpeech(onFinal: (text: string) => void) {
     try {
       r.start();
     } catch {
+      clearTimeout(silence);
+      clearTimeout(limit);
       setListening(false);
     }
   }, []);
